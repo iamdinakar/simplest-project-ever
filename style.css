@@ -258,3 +258,48 @@ body {
         transform: translate(var(--dx), var(--dy));
     }
 }
+
+/* Rain Droplet Visuals */
+.rain-drop {
+    position: absolute;
+    top: -50px;
+    width: 1px;
+    height: 50px;
+    background: linear-gradient(to bottom, transparent, rgba(173, 216, 230, 0.6));
+    animation: fall linear forwards;
+    pointer-events: none;
+    z-index: 1;
+}
+
+@keyframes fall {
+    to {
+        transform: translateY(110vh);
+    }
+}
+
+/* Lotus Visuals */
+.lotus {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    border-radius: 50% 0 50% 50%;
+    background: radial-gradient(circle at 30% 30%, #ffb7b2, #ff6961);
+    box-shadow: 0 0 15px rgba(255, 105, 97, 0.6);
+    transform: rotate(45deg);
+    animation: bloom 6s ease-in-out infinite alternate;
+    pointer-events: none;
+    z-index: 5;
+}
+
+@keyframes bloom {
+    0% {
+        transform: rotate(45deg) scale(0.9);
+        opacity: 0.8;
+    }
+
+    100% {
+        transform: rotate(45deg) scale(1.1);
+        opacity: 1;
+        box-shadow: 0 0 25px rgba(255, 105, 97, 0.9);
+    }
+}

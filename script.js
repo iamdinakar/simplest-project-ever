@@ -3,121 +3,95 @@ class Game {
         this.essence = 0;
         this.lifetimeEssence = 0;
         this.clickValue = 1;
+        this.autoIncome = 0;
 
-        // Upgrades Configuration
-        this.upgrades = [
-            {
-                id: 'firefly',
-                name: 'Firefly',
-                baseCost: 15,
-                baseIncome: 0.5, // Per second
-                count: 0,
-                description: 'A tiny spark in the dark.',
-                visual: this.spawnFirefly.bind(this)
-            },
-            {
-                id: 'droplet',
-                name: 'Rain Droplet',
-                baseCost: 100,
-                baseIncome: 3,
-                count: 0,
-                description: 'Nourishes the void.',
-                visual: this.spawnDroplet.bind(this)
-            },
-            {
-                id: 'lotus',
-                name: 'Neon Lotus',
-                baseCost: 500,
-                baseIncome: 12,
-                count: 0,
-                description: 'Techno-organic beauty.',
-                visual: this.spawnLotus.bind(this) // Placeholder
-            }
+        // Milestones
+        this.milestones = [
+            { threshold: 50, id: 'firefly', name: 'Spark', message: 'The darkness stirs... Fireflies appear.', unlocked: false, income: 0.5, visual: this.spawnFirefly },
+            { threshold: 200, id: 'rain', name: 'Drizzle', message: 'A gentle rain begins to fall.', unlocked: false, income: 2, visual: this.startRain },
+            { threshold: 1000, id: 'lotus', name: 'Bloom', message: 'Life takes root. The lotus blooms.', unlocked: false, income: 10, visual: this.spawnLotus }
         ];
 
         // DOM Elements
         this.orb = document.getElementById('orb');
         this.scoreDisplay = document.getElementById('score-display');
-        this.upgradesList = document.getElementById('upgrades-list');
-        this.panelToggle = document.getElementById('panel-toggle');
-        this.upgradesPanel = document.getElementById('upgrades-panel');
+        this.stageName = document.getElementById('stage-name');
         this.gameContainer = document.getElementById('game-container');
+        this.notificationArea = document.getElementById('notification-area');
 
         this.init();
     }
 
     init() {
-        // Event Listeners
         this.orb.addEventListener('click', (e) => this.handleClick(e));
-        this.panelToggle.addEventListener('click', () => this.togglePanel());
 
-        // Load Data
         this.loadProgress();
-
-        // Render Initial State
-        this.renderUpgrades();
         this.updateDisplay();
 
-        // Start Loop
         this.lastTime = Date.now();
         requestAnimationFrame(() => this.gameLoop());
 
-        // Auto-save
         setInterval(() => this.saveProgress(), 30000);
+
+        // Visual loop for persistent effects
+        this.visualLoop();
     }
 
     handleClick(e) {
         this.addEssence(this.clickValue);
         this.createRipple(e.clientX, e.clientY);
         this.createFloatingText(e.clientX, e.clientY, `+${this.clickValue}`);
-
-        // Slight randomness to sound pitch could go here
     }
 
     addEssence(amount) {
         this.essence += amount;
         this.lifetimeEssence += amount;
         this.updateDisplay();
-        this.checkUpgradeAvailability();
+        this.checkMilestones();
     }
 
-    buyUpgrade(id) {
-        const upgrade = this.upgrades.find(u => u.id === id);
-        const cost = this.calculateCost(upgrade);
+    checkMilestones() {
+        this.milestones.forEach(m => {
+            if (!m.unlocked && this.lifetimeEssence >= m.threshold) {
+                m.unlocked = true;
+                this.autoIncome += m.income;
+                this.showToast(m.message);
+                this.updateStageName(m.name);
 
-        if (this.essence >= cost) {
-            this.essence -= cost;
-            upgrade.count++;
-
-            // Visual Payoff
-            upgrade.visual();
-
-            this.updateDisplay();
-            this.renderUpgrades(); // Re-render to update cost
-        }
-    }
-
-    calculateCost(upgrade) {
-        return Math.floor(upgrade.baseCost * Math.pow(1.15, upgrade.count));
-    }
-
-    calculateIncome() {
-        return this.upgrades.reduce((total, u) => total + (u.baseIncome * u.count), 0);
+                // Trigger immediate visual
+                if (m.id === 'lotus') m.visual.call(this); // specific logic
+            }
+        });
     }
 
     gameLoop() {
         const now = Date.now();
-        const dt = (now - this.lastTime) / 1000; // Delta time in seconds
+        const dt = (now - this.lastTime) / 1000;
 
-        if (dt >= 0.1) { // Update every 100ms logic-wise for smoothness
-            const income = this.calculateIncome();
-            if (income > 0) {
-                this.addEssence(income * dt);
+        if (dt >= 0.1) {
+            if (this.autoIncome > 0) {
+                this.addEssence(this.autoIncome * dt);
             }
             this.lastTime = now;
         }
-
         requestAnimationFrame(() => this.gameLoop());
+    }
+
+    visualLoop() {
+        // Handle periodic visuals based on unlocked milestones
+        setInterval(() => {
+            const fireflyUnlocked = this.milestones.find(m => m.id === 'firefly').unlocked;
+            if (fireflyUnlocked && Math.random() > 0.7) {
+                this.spawnFirefly();
+            }
+
+            const rainUnlocked = this.milestones.find(m => m.id === 'rain').unlocked;
+            if (rainUnlocked) {
+                // Rain is handled by spawned CSS elements usually, but here we spawn drops
+                this.spawnRainDrop();
+            }
+
+        }, 1000); // Check every second
     }
 
     // --- Visuals ---
@@ -127,12 +101,7 @@ class Game {
         ripple.className = 'ripple';
         ripple.style.left = `${x}px`;
         ripple.style.top = `${y}px`;
-        ripple.style.width = '20px'; // Start size
-        ripple.style.height = '20px';
-
         this.gameContainer.appendChild(ripple);
-
-        // Cleanup
         setTimeout(() => ripple.remove(), 800);
     }
 
@@ -140,88 +109,74 @@ class Game {
         const floater = document.createElement('div');
         floater.className = 'floater';
         floater.textContent = text;
-        // Randomize slight position
         const rx = x + (Math.random() * 40 - 20);
         const ry = y - 20;
-
         floater.style.left = `${rx}px`;
         floater.style.top = `${ry}px`;
-
         this.gameContainer.appendChild(floater);
         setTimeout(() => floater.remove(), 1000);
     }
 
     spawnFirefly() {
-        // Implementation for visual flair
         const fly = document.createElement('div');
         fly.className = 'firefly';
-
-        // Random start pos
         const startX = Math.random() * window.innerWidth;
         const startY = Math.random() * window.innerHeight;
-
-        // Random drift vector
         const dx = (Math.random() * 200 - 100) + 'px';
         const dy = (Math.random() * 200 - 100) + 'px';
-
         fly.style.left = startX + 'px';
         fly.style.top = startY + 'px';
         fly.style.setProperty('--dx', dx);
         fly.style.setProperty('--dy', dy);
-
         document.getElementById('particle-layer').appendChild(fly);
-
-        // Maybe limit total DOM elements for performance?
+        setTimeout(() => fly.remove(), 20000);
     }
 
-    spawnDroplet() {
-        // For now, simpler visual or just rely on CSS
-        console.log("Droplet spawned");
+    spawnRainDrop() {
+        // Spawn a batch of drops or just one
+        if (Math.random() > 0.3) return; // Not too heavy
+
+        const drop = document.createElement('div');
+        drop.className = 'rain-drop';
+        drop.style.left = Math.random() * 100 + 'vw';
+        drop.style.animationDuration = (0.5 + Math.random() * 0.5) + 's';
+        document.getElementById('ambient-layer').appendChild(drop);
+        setTimeout(() => drop.remove(), 1000);
     }
 
     spawnLotus() {
-        console.log("Lotus spawned");
+        // Persistent visual, only styled once
+        const lotus = document.createElement('div');
+        lotus.className = 'lotus';
+        lotus.style.left = '50%';
+        lotus.style.top = '50%';
+        lotus.style.zIndex = '0'; // Behind orb
+        lotus.style.transform = 'translate(-50%, -50%) scale(2)';
+        // Override CSS animation for permanent bloom centered
+        document.getElementById('ambient-layer').appendChild(lotus);
     }
 
     // --- UI ---
 
     updateDisplay() {
         this.scoreDisplay.textContent = Math.floor(this.essence).toLocaleString();
-
-        // Also update title for fun
-        document.title = `${Math.floor(this.essence)} Essence - Zen Garden`;
+        document.title = `${Math.floor(this.essence)} Essence`;
     }
 
-    renderUpgrades() {
-        this.upgradesList.innerHTML = '';
-        this.upgrades.forEach(u => {
-            const cost = this.calculateCost(u);
-            const el = document.createElement('div');
-            el.className = `upgrade-item ${this.essence < cost ? 'disabled' : ''}`;
-            el.innerHTML = `
-                <span class="upgrade-name">${u.name} <span class="upgrade-count">${u.count}</span></span>
-                <span class="upgrade-cost">${cost.toLocaleString()} Essence</span>
-            `;
-            el.onclick = () => this.buyUpgrade(u.id);
-            this.upgradesList.appendChild(el);
-        });
+    updateStageName(name) {
+        this.stageName.style.opacity = 0;
+        setTimeout(() => {
+            this.stageName.textContent = name;
+            this.stageName.style.opacity = 0.6;
+        }, 500);
     }
 
-    checkUpgradeAvailability() {
-        // Toggle disabled classes live
-        const items = this.upgradesList.children;
-        this.upgrades.forEach((u, index) => {
-            const cost = this.calculateCost(u);
-            if (this.essence >= cost) {
-                items[index].classList.remove('disabled');
-            } else {
-                items[index].classList.add('disabled');
-            }
-        });
-    }
-
-    togglePanel() {
-        this.upgradesPanel.classList.toggle('open');
+    showToast(message) {
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.textContent = message;
+        this.notificationArea.appendChild(toast);
+        setTimeout(() => toast.remove(), 6000);
     }
 
     // --- Persistence ---
@@ -229,31 +184,38 @@ class Game {
         const data = {
             essence: this.essence,
             lifetime: this.lifetimeEssence,
-            upgrades: this.upgrades.map(u => ({ id: u.id, count: u.count }))
+            milestones: this.milestones.map(m => ({ id: m.id, unlocked: m.unlocked }))
         };
-        localStorage.setItem('zenGardenSave', JSON.stringify(data));
+        localStorage.setItem('zenGardenDiffSave', JSON.stringify(data));
     }
 
     loadProgress() {
-        const saved = localStorage.getItem('zenGardenSave');
+        const saved = localStorage.getItem('zenGardenDiffSave');
         if (saved) {
             const data = JSON.parse(saved);
             this.essence = data.essence || 0;
             this.lifetimeEssence = data.lifetime || 0;
 
-            if (data.upgrades) {
-                data.upgrades.forEach(savedU => {
-                    const localU = this.upgrades.find(u => u.id === savedU.id);
-                    if (localU) {
-                        localU.count = savedU.count;
-                        // Respawn visuals for loaded upgrades?
-                        // For performance, maybe just spawn X random ones
+            if (data.milestones) {
+                data.milestones.forEach(savedM => {
+                    const localM = this.milestones.find(m => m.id === savedM.id);
+                    if (localM) {
+                        localM.unlocked = savedM.unlocked;
+                        if (localM.unlocked) {
+                            this.autoIncome += localM.income;
+                            // Trigger persistent visuals if needed
+                            if (localM.id === 'lotus') this.spawnLotus();
+                        }
                     }
                 });
+            }
+            // Update stage name based on last unlocked
+            const unlocked = this.milestones.filter(m => m.unlocked);
+            if (unlocked.length > 0) {
+                this.stageName.textContent = unlocked[unlocked.length - 1].name;
             }
         }
     }
 }
 
-// Start Game
 window.game = new Game();
