@@ -11,7 +11,7 @@ class Game {
         this.milestones = [
             { threshold: 50, id: 'firefly', name: 'Spark', message: 'The darkness stirs... Fireflies appear.', unlocked: false, income: 0.5, visual: this.spawnFirefly },
             { threshold: 200, id: 'rain', name: 'Drizzle', message: 'A gentle rain begins to fall.', unlocked: false, income: 2, visual: this.startRain },
-            { threshold: 500, id: 'breeze', name: 'Breeze', message: 'A cosmic wind begins to blow.', unlocked: false, income: 8, visual: this.spawnBreeze },
+            { threshold: 500, id: 'satellite', name: 'Gravity', message: 'The core exerts influence. A satellite enters orbit.', unlocked: false, income: 8, visual: this.spawnSatellite },
             { threshold: 1000, id: 'aurora', name: 'Aurora', message: 'The sky ignites with color.', unlocked: false, income: 25, visual: this.activateAurora },
             { threshold: 2500, id: 'starfield', name: 'Stardust', message: 'The void fills with light.', unlocked: false, income: 60, visual: this.activateStars },
             { threshold: 5000, id: 'singularity', name: 'Singularity', message: 'The center pulses with infinite gravity.', unlocked: false, income: 150, visual: this.activateSingularity }
@@ -25,22 +25,20 @@ class Game {
         this.notificationArea = document.getElementById('notification-area');
 
         // Setup Aurora Container
-        if (!document.querySelector('.aurora-container')) {
+        this.auroraContainer = document.querySelector('.aurora-container');
+        if (!this.auroraContainer) {
             this.auroraContainer = document.createElement('div');
             this.auroraContainer.className = 'aurora-container';
             this.auroraContainer.innerHTML = '<div class="aurora-wave"></div><div class="aurora-wave"></div>';
             this.gameContainer.insertBefore(this.auroraContainer, this.gameContainer.firstChild);
-        } else {
-            this.auroraContainer = document.querySelector('.aurora-container');
         }
 
         // Setup Star Field
-        if (!document.querySelector('.star-field')) {
+        this.starContainer = document.querySelector('.star-field');
+        if (!this.starContainer) {
             this.starContainer = document.createElement('div');
             this.starContainer.className = 'star-field';
             this.gameContainer.insertBefore(this.starContainer, this.gameContainer.firstChild);
-        } else {
-            this.starContainer = document.querySelector('.star-field');
         }
 
         this.init();
@@ -77,15 +75,11 @@ class Game {
         }
 
         // Orb Parallax
-        // Calculate distance from center of screen
         const centerX = window.innerWidth / 2;
         const centerY = window.innerHeight / 2;
-        const percentX = (e.clientX - centerX) / centerX; // -1 to 1
-        const percentY = (e.clientY - centerY) / centerY; // -1 to 1
+        const percentX = (e.clientX - centerX) / centerX;
+        const percentY = (e.clientY - centerY) / centerY;
 
-        // Move the internal gradient opposite to mouse to simulate depth (or with it for 'looking at')
-        // Let's move the 'light source' towards the mouse
-        // Standard position is 30% 30%
         const lightX = 30 + (percentX * 20);
         const lightY = 30 + (percentY * 20);
 
@@ -145,6 +139,7 @@ class Game {
                 // Trigger immediate visual
                 if (m.id === 'aurora') this.activateAurora();
                 if (m.id === 'starfield') this.activateStars();
+                if (m.id === 'satellite') this.spawnSatellite();
             }
         });
     }
@@ -184,27 +179,37 @@ class Game {
     }
 
     activateAurora() {
-        this.auroraContainer.style.opacity = 0.6;
+        if (this.auroraContainer) this.auroraContainer.style.opacity = 0.6;
     }
 
     activateStars() {
-        this.starContainer.style.opacity = 1;
-        // Generate stars if empty
-        if (this.starContainer.children.length === 0) {
-            for (let i = 0; i < 100; i++) {
-                const star = document.createElement('div');
-                star.className = 'star';
-                star.style.left = Math.random() * 100 + '%';
-                star.style.top = Math.random() * 100 + '%';
-                star.style.animationDelay = Math.random() * 4 + 's';
-                this.starContainer.appendChild(star);
+        if (this.starContainer) {
+            this.starContainer.style.opacity = 1;
+            if (this.starContainer.children.length === 0) {
+                for (let i = 0; i < 100; i++) {
+                    const star = document.createElement('div');
+                    star.className = 'star';
+                    star.style.left = Math.random() * 100 + '%';
+                    star.style.top = Math.random() * 100 + '%';
+                    star.style.animationDelay = Math.random() * 4 + 's';
+                    this.starContainer.appendChild(star);
+                }
             }
         }
     }
 
+    spawnSatellite() {
+        if (document.querySelector('.satellite-container')) return;
+        const container = document.createElement('div');
+        container.className = 'satellite-container';
+        const sat = document.createElement('div');
+        sat.className = 'satellite';
+        container.appendChild(sat);
+        this.gameContainer.appendChild(container); // Center it in the display
+    }
+
     activateSingularity() {
-        // Visual shift for final stage
-        // Maybe pulse the orb rapidly?
+        // Reserved for future expansion
     }
 
     visualLoop() {
@@ -216,22 +221,24 @@ class Game {
 
             const rainUnlocked = this.milestones.find(m => m.id === 'rain').unlocked;
             if (rainUnlocked) {
-                this.spawnRainDrop();
+                // Adjust rain frequency based on resonance
+                const threshold = this.resonance > 70 ? 0.8 : 0.3;
+                if (Math.random() < threshold) {
+                    this.spawnRainDrop();
+                }
             }
 
-            const breezeUnlocked = this.milestones.find(m => m.id === 'breeze').unlocked;
-            if (breezeUnlocked && Math.random() > 0.6) {
-                this.spawnBreeze();
-            }
-
-            // Re-check persistent visuals
+            // Ensure persistent milestones persist across loads
             const auroraUnlocked = this.milestones.find(m => m.id === 'aurora').unlocked;
-            if (auroraUnlocked && this.auroraContainer.style.opacity === '0') this.activateAurora();
+            if (auroraUnlocked && this.auroraContainer && this.auroraContainer.style.opacity === '0') this.activateAurora();
 
             const starsUnlocked = this.milestones.find(m => m.id === 'starfield').unlocked;
-            if (starsUnlocked && this.starContainer.children.length === 0) this.activateStars();
+            if (starsUnlocked && this.starContainer && this.starContainer.children.length === 0) this.activateStars();
 
-        }, 1000);
+            const satelliteUnlocked = this.milestones.find(m => m.id === 'satellite').unlocked;
+            if (satelliteUnlocked && !document.querySelector('.satellite-container')) this.spawnSatellite();
+
+        }, 500); // Faster interval for dynamic rain
     }
 
     // --- Visuals ---
@@ -279,16 +286,6 @@ class Game {
         setTimeout(() => fly.remove(), 8000);
     }
 
-    spawnBreeze() {
-        const line = document.createElement('div');
-        line.className = 'wind-line';
-        line.style.top = Math.random() * 100 + 'vh';
-        // Random width
-        line.style.width = (50 + Math.random() * 150) + 'px';
-        document.getElementById('ambient-layer').appendChild(line);
-        setTimeout(() => line.remove(), 3000);
-    }
-
     spawnComet() {
         const comet = document.createElement('div');
         comet.className = 'comet';
@@ -306,23 +303,12 @@ class Game {
     }
 
     spawnRainDrop() {
-        if (Math.random() > 0.3) return;
         const drop = document.createElement('div');
         drop.className = 'rain-drop';
         drop.style.left = Math.random() * 100 + 'vw';
         drop.style.animationDuration = (0.5 + Math.random() * 0.5) + 's';
         document.getElementById('ambient-layer').appendChild(drop);
         setTimeout(() => drop.remove(), 1000);
-    }
-
-    spawnLotus() {
-        const lotus = document.createElement('div');
-        lotus.className = 'lotus';
-        lotus.style.left = '50%';
-        lotus.style.top = '50%';
-        lotus.style.zIndex = '0';
-        lotus.style.transform = 'translate(-50%, -50%) scale(2)';
-        document.getElementById('ambient-layer').appendChild(lotus);
     }
 
     // --- UI ---
@@ -355,11 +341,11 @@ class Game {
             lifetime: this.lifetimeEssence,
             milestones: this.milestones.map(m => ({ id: m.id, unlocked: m.unlocked }))
         };
-        localStorage.setItem('zenGardenDiffSave_v4', JSON.stringify(data));
+        localStorage.setItem('zenGardenDiffSave_v5', JSON.stringify(data));
     }
 
     loadProgress() {
-        const saved = localStorage.getItem('zenGardenDiffSave_v4');
+        const saved = localStorage.getItem('zenGardenDiffSave_v5');
         if (saved) {
             const data = JSON.parse(saved);
             this.essence = data.essence || 0;
@@ -370,11 +356,6 @@ class Game {
                     const localM = this.milestones.find(m => m.id === savedM.id);
                     if (localM) {
                         localM.unlocked = savedM.unlocked;
-                        if (localM.unlocked) {
-                            this.autoIncome += localM.income;
-                            if (localM.id === 'aurora') this.activateAurora();
-                            if (localM.id === 'starfield') this.activateStars();
-                        }
                     }
                 });
             }

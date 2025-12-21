@@ -75,17 +75,17 @@ body {
     }
 }
 
-/* Comet (Replacing Golden Spark) */
+/* Comet Animation */
 .comet {
     position: absolute;
-    width: 180px;
+    width: 200px;
     height: 2px;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 215, 0, 0.8), #fff);
-    transform: rotate(-45deg);
-    opacity: 0;
+    background: linear-gradient(to left, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.8), #fff);
+    pointer-events: auto;
     z-index: 25;
     cursor: pointer;
-    animation: comet-fly 4s linear forwards;
+    /* Trajectory is 45deg (Top-Left to Bottom-Right) */
+    animation: comet-path 4s linear forwards;
 }
 
 .comet::after {
@@ -98,18 +98,6 @@ body {
     background: #fff;
     border-radius: 50%;
     box-shadow: 0 0 10px #fff, 0 0 20px gold;
-}
-
-@keyframes comet-fly {
-    0% {
-        transform: translate(-20vw, -20vh) rotate(-45deg);
-        opacity: 1;
-    }
-
-    100% {
-        transform: translate(120vw, 120vh) rotate(-45deg);
-        opacity: 1;
-    }
 }
 
 /* Shockwave */
@@ -518,33 +506,55 @@ body {
     }
 }
 
-/* Breeze (Wind) */
-.wind-line {
+/* Satellite (Orbiting Moon) */
+.satellite-container {
     position: absolute;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-    width: 150px;
+    width: 300px;
+    height: 300px;
     pointer-events: none;
-    animation: wind-blow 3s linear forwards;
-    z-index: 2;
+    z-index: 5;
+    animation: orbit 15s linear infinite;
+    display: flex;
+    justify-content: center;
+    align-items: center;
 }
 
-@keyframes wind-blow {
+.satellite {
+    position: absolute;
+    top: 0;
+    width: 12px;
+    height: 12px;
+    background: #64748b;
+    border-radius: 50%;
+    box-shadow: inset -3px -3px 5px rgba(0, 0, 0, 0.5), 0 0 10px rgba(100, 116, 139, 0.4);
+}
+
+@keyframes orbit {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes comet-path {
     0% {
-        transform: translateX(-20vw) rotate(5deg);
+        transform: translate(-20vw, -20vh) rotate(45deg);
         opacity: 0;
     }
 
-    20% {
-        opacity: 0.5;
+    10% {
+        opacity: 1;
     }
 
-    80% {
-        opacity: 0.5;
+    90% {
+        opacity: 1;
     }
 
     100% {
-        transform: translateX(120vw) rotate(5deg);
+        transform: translate(120vw, 120vh) rotate(45deg);
         opacity: 0;
     }
 }
