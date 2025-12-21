@@ -11,7 +11,7 @@ class Game {
         this.milestones = [
             { threshold: 50, id: 'firefly', name: 'Spark', message: 'The darkness stirs... Fireflies appear.', unlocked: false, income: 0.5, visual: this.spawnFirefly },
             { threshold: 200, id: 'rain', name: 'Drizzle', message: 'A gentle rain begins to fall.', unlocked: false, income: 2, visual: this.startRain },
-            { threshold: 1000, id: 'lotus', name: 'Bloom', message: 'Life takes root. The lotus blooms.', unlocked: false, income: 10, visual: this.spawnLotus }
+            { threshold: 1000, id: 'aurora', name: 'Aurora', message: 'The sky ignites with color.', unlocked: false, income: 25, visual: this.activateAurora }
         ];
 
         // DOM Elements
@@ -21,11 +21,20 @@ class Game {
         this.gameContainer = document.getElementById('game-container');
         this.notificationArea = document.getElementById('notification-area');
 
+        // Setup Aurora Container
+        this.auroraContainer = document.createElement('div');
+        this.auroraContainer.className = 'aurora-container';
+        this.auroraContainer.innerHTML = '<div class="aurora-wave"></div><div class="aurora-wave"></div>';
+        this.gameContainer.insertBefore(this.auroraContainer, this.gameContainer.firstChild);
+
         this.init();
     }
 
     init() {
         this.orb.addEventListener('click', (e) => this.handleClick(e));
+
+        // Setup click ripple on surrounding container to catch misses? No, simpler to stick to orb.
+        // But for "Shockwave" effect, we append to body/container.
 
         this.loadProgress();
         this.updateDisplay();
@@ -33,24 +42,23 @@ class Game {
         this.lastTime = Date.now();
         requestAnimationFrame(() => this.gameLoop());
 
-        // Save Loop
-        setInterval(() => this.saveProgress(), 30000);
-
         // Visual loop for persistent effects
         this.visualLoop();
 
-        // Golden Spark Loop (Rare event)
+        // Save Loop
+        setInterval(() => this.saveProgress(), 30000);
+
+        // Comet Loop (Rare event)
         setInterval(() => {
-            if (Math.random() > 0.6) this.spawnGoldenSpark();
-        }, 45000); // Check every 45s
+            if (Math.random() > 0.6) this.spawnComet();
+        }, 45000);
     }
 
     handleClick(e) {
         // Boost resonance
-        this.resonance = Math.min(100, this.resonance + 15);
+        this.resonance = Math.min(100, this.resonance + 12); // Slightly harder to max out
 
-        // Calculate multiplier based on resonance
-        // 0-50: 1x, 50-80: 2x, 80+: 5x
+        // Multiplier
         let multiplier = 1;
         if (this.resonance > 80) multiplier = 5;
         else if (this.resonance > 50) multiplier = 2;
@@ -60,6 +68,11 @@ class Game {
         this.addEssence(value);
         this.createRipple(e.clientX, e.clientY);
         this.createFloatingText(e.clientX, e.clientY, `+${value}`);
+
+        // Micro-interaction: Shockwave on high resonance
+        if (this.resonance > 50) {
+            this.createShockwave();
+        }
     }
 
     addEssence(amount) {
@@ -78,7 +91,7 @@ class Game {
                 this.updateStageName(m.name);
 
                 // Trigger immediate visual
-                if (m.id === 'lotus') this.spawnLotus();
+                if (m.id === 'aurora') this.activateAurora();
                 if (m.id === 'rain') this.spawnRainDrop();
             }
         });
@@ -96,8 +109,8 @@ class Game {
 
             // Resonance Decay
             if (this.resonance > 0) {
-                this.resonance = Math.max(0, this.resonance - (5 * dt)); // Decays 5 per sec
-                this.updateResonanceVisuals();
+                this.resonance = Math.max(0, this.resonance - (8 * dt)); // Faster decay for better rhythm challenge
+                this.updateAtmosphere();
             }
 
             this.lastTime = now;
@@ -105,28 +118,47 @@ class Game {
         requestAnimationFrame(() => this.gameLoop());
     }
 
-    updateResonanceVisuals() {
-        // Subtle background shift or orb glow intensity
-        if (this.resonance > 80) {
-            this.orb.style.boxShadow = `0 0 ${60 + (this.resonance / 2)}px var(--orb-aura)`;
-            document.body.style.background = `radial-gradient(circle at center, #2a1b3d, #050511)`; // Purply shift
+    updateAtmosphere() {
+        // Dynamic background interpolation
+        // Standard: #050511 (Hue 240, Sat 54, Light 4)
+        // High Res: #1a0b2e (Hue 265, Sat 60, Light 11) - Purple-ish
+
+        // Simply toggling classes or styles based on tier is safer for perf than constant HSL calc
+        // But let's try a subtle opacity overlay approach or direct style if user asks for "intensity"
+
+        if (this.resonance > 90) {
+            this.orb.style.boxShadow = `0 0 100px var(--orb-aura), inset 0 0 30px #fff`; // Super glow
+            document.body.style.background = `radial-gradient(circle at center, #2e1a47, #050511)`;
+        } else if (this.resonance > 50) {
+            this.orb.style.boxShadow = `0 0 70px var(--orb-aura)`;
+            document.body.style.background = `radial-gradient(circle at center, #1a0b2e, #050511)`;
         } else {
-            this.orb.style.boxShadow = '';
-            document.body.style.background = '';
+            this.orb.style.boxShadow = ''; // Default
+            document.body.style.background = ''; // Revert to CSS
         }
     }
 
+    activateAurora() {
+        // Fade in
+        this.auroraContainer.style.opacity = 0.6;
+    }
+
     visualLoop() {
-        // Handle periodic visuals based on unlocked milestones
         setInterval(() => {
             const fireflyUnlocked = this.milestones.find(m => m.id === 'firefly').unlocked;
-            if (fireflyUnlocked && Math.random() > 0.6) { // Slightly increased rate
+            if (fireflyUnlocked && Math.random() > 0.6) {
                 this.spawnFirefly();
             }
 
             const rainUnlocked = this.milestones.find(m => m.id === 'rain').unlocked;
             if (rainUnlocked) {
                 this.spawnRainDrop();
+            }
+
+            // Re-check aurora visibility (in case of page reload)
+            const auroraUnlocked = this.milestones.find(m => m.id === 'aurora').unlocked;
+            if (auroraUnlocked && this.auroraContainer.style.opacity === '0') {
+                this.activateAurora();
             }
 
         }, 1000);
@@ -139,8 +171,17 @@ class Game {
         ripple.className = 'ripple';
         ripple.style.left = `${x}px`;
         ripple.style.top = `${y}px`;
+        // Randomize rotation/scale slightly for organic feel
+        // handled in CSS or here
         this.gameContainer.appendChild(ripple);
-        setTimeout(() => ripple.remove(), 600); // Shorter duration
+        setTimeout(() => ripple.remove(), 600);
+    }
+
+    createShockwave() {
+        const wave = document.createElement('div');
+        wave.className = 'shockwave';
+        this.gameContainer.appendChild(wave);
+        setTimeout(() => wave.remove(), 500);
     }
 
     createFloatingText(x, y, text) {
@@ -167,47 +208,33 @@ class Game {
         fly.style.setProperty('--dx', dx);
         fly.style.setProperty('--dy', dy);
         document.getElementById('particle-layer').appendChild(fly);
-        setTimeout(() => fly.remove(), 8000); // Longer life
+        setTimeout(() => fly.remove(), 8000);
     }
 
-    spawnGoldenSpark() {
-        const spark = document.createElement('div');
-        spark.className = 'golden-spark';
-        spark.style.top = (20 + Math.random() * 60) + '%'; // Random height
+    spawnComet() {
+        const comet = document.createElement('div');
+        comet.className = 'comet';
 
-        spark.addEventListener('click', (e) => {
-            e.stopPropagation(); // Don't click orb
-            this.addEssence(50); // Bonus!
-            this.createFloatingText(e.clientX, e.clientY, "+50 GOLDEN!");
-            spark.remove();
+        comet.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.addEssence(50);
+            this.createFloatingText(e.clientX, e.clientY, "+50 STARDUST!");
+            this.createShockwave(); // Big impact
+            comet.remove();
         });
 
-        document.getElementById('game-container').appendChild(spark);
-        setTimeout(() => spark.remove(), 10000);
+        this.gameContainer.appendChild(comet);
+        setTimeout(() => comet.remove(), 4000);
     }
 
     spawnRainDrop() {
-        // Spawn a batch of drops or just one
-        if (Math.random() > 0.3) return; // Not too heavy
-
+        if (Math.random() > 0.3) return;
         const drop = document.createElement('div');
         drop.className = 'rain-drop';
         drop.style.left = Math.random() * 100 + 'vw';
         drop.style.animationDuration = (0.5 + Math.random() * 0.5) + 's';
         document.getElementById('ambient-layer').appendChild(drop);
         setTimeout(() => drop.remove(), 1000);
-    }
-
-    spawnLotus() {
-        // Persistent visual, only styled once
-        const lotus = document.createElement('div');
-        lotus.className = 'lotus';
-        lotus.style.left = '50%';
-        lotus.style.top = '50%';
-        lotus.style.zIndex = '0'; // Behind orb
-        lotus.style.transform = 'translate(-50%, -50%) scale(2)';
-        // Override CSS animation for permanent bloom centered
-        document.getElementById('ambient-layer').appendChild(lotus);
     }
 
     // --- UI ---
@@ -240,11 +267,11 @@ class Game {
             lifetime: this.lifetimeEssence,
             milestones: this.milestones.map(m => ({ id: m.id, unlocked: m.unlocked }))
         };
-        localStorage.setItem('zenGardenDiffSave_v2', JSON.stringify(data));
+        localStorage.setItem('zenGardenDiffSave_v3', JSON.stringify(data));
     }
 
     loadProgress() {
-        const saved = localStorage.getItem('zenGardenDiffSave_v2');
+        const saved = localStorage.getItem('zenGardenDiffSave_v3');
         if (saved) {
             const data = JSON.parse(saved);
             this.essence = data.essence || 0;
@@ -257,7 +284,7 @@ class Game {
                         localM.unlocked = savedM.unlocked;
                         if (localM.unlocked) {
                             this.autoIncome += localM.income;
-                            if (localM.id === 'lotus') this.spawnLotus();
+                            if (localM.id === 'aurora') this.activateAurora();
                         }
                     }
                 });
