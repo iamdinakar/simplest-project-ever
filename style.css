@@ -1,80 +1,260 @@
 :root {
-    --bg-color: #0f172a;
-    --card-bg: #1e293b;
-    --text-primary: #f8fafc;
-    --text-secondary: #94a3b8;
-    --accent: #38bdf8;
-    --accent-hover: #0ea5e9;
+    --bg-dark: #050511;
+    --bg-deep: #0f0c29;
+    --accent-glow: #bfa2db;
+    --text-main: #f0f0f5;
+    --glass-bg: rgba(255, 255, 255, 0.03);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --orb-core: #ffffff;
+    --orb-aura: #8a2be2;
 }
 
 * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 body {
     font-family: 'Inter', sans-serif;
-    background-color: var(--bg-color);
-    color: var(--text-primary);
+    background: radial-gradient(circle at center, var(--bg-deep), var(--bg-dark));
+    color: var(--text-main);
+    height: 100vh;
+    overflow: hidden;
+    cursor: crosshair;
+}
+
+#game-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
     display: flex;
     justify-content: center;
     align-items: center;
-    min-height: 100vh;
-    overflow: hidden;
 }
 
-.container {
-    perspective: 1000px;
+/* Layers */
+#ambient-layer,
+#particle-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
 }
 
-.card {
-    background-color: var(--card-bg);
-    padding: 3rem;
-    border-radius: 1.5rem;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-    text-align: center;
-    transform-style: preserve-3d;
-    transition: transform 0.3s ease;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-}
-
-h1 {
-    font-size: 2.5rem;
-    font-weight: 800;
-    margin-bottom: 1rem;
-    background: linear-gradient(to right, var(--text-primary), var(--accent));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-
-p {
-    color: var(--text-secondary);
-    margin-bottom: 2rem;
-    font-size: 1.1rem;
-}
-
-button {
-    background-color: var(--accent);
-    color: var(--bg-color);
-    border: none;
-    padding: 0.75rem 1.5rem;
-    font-size: 1rem;
-    font-weight: 600;
-    border-radius: 0.5rem;
+/* Central Orb */
+.center-piece {
+    position: relative;
+    z-index: 10;
     cursor: pointer;
-    transition: background-color 0.2s, transform 0.1s;
+    transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-button:hover {
-    background-color: var(--accent-hover);
-}
-
-button:active {
+.center-piece:active {
     transform: scale(0.95);
+}
+
+.orb {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, var(--orb-core), var(--orb-aura));
+    box-shadow: 0 0 60px var(--orb-aura), inset 0 0 20px var(--orb-core);
+    animation: breathe 4s ease-in-out infinite;
+    z-index: 2;
+}
+
+@keyframes breathe {
+
+    0%,
+    100% {
+        transform: scale(1);
+        box-shadow: 0 0 60px var(--orb-aura);
+        opacity: 0.9;
+    }
+
+    50% {
+        transform: scale(1.05);
+        box-shadow: 0 0 80px var(--orb-aura);
+        opacity: 1;
+    }
+}
+
+/* Click Ripples */
+.ripple {
+    position: absolute;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    transform: translate(-50%, -50%) scale(0);
+    pointer-events: none;
+    animation: ripple-anim 0.8s ease-out forwards;
+}
+
+@keyframes ripple-anim {
+    to {
+        transform: translate(-50%, -50%) scale(2.5);
+        opacity: 0;
+    }
+}
+
+/* HUD */
+.hud {
+    position: absolute;
+    top: 10%;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 20;
+    pointer-events: none;
+}
+
+.score-container h1 {
+    font-size: 4rem;
+    font-weight: 200;
+    letter-spacing: 2px;
+    text-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+}
+
+.score-container p {
+    font-size: 0.9rem;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    opacity: 0.6;
+}
+
+/* Upgrades Panel */
+.panel-toggle {
+    position: absolute;
+    bottom: 2rem;
+    right: 2rem;
+    width: 50px;
+    height: 50px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    z-index: 30;
+    transition: all 0.3s;
+}
+
+.panel-toggle:hover {
+    background: rgba(255, 255, 255, 0.1);
+    transform: rotate(90deg);
+}
+
+.upgrades-panel {
+    position: absolute;
+    right: -320px;
+    /* Hidden state */
+    top: 0;
+    width: 300px;
+    height: 100%;
+    background: rgba(10, 10, 20, 0.8);
+    backdrop-filter: blur(20px);
+    border-left: 1px solid var(--glass-border);
+    padding: 2rem;
+    z-index: 25;
+    transition: right 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+}
+
+.upgrades-panel.open {
+    right: 0;
+}
+
+.upgrades-panel h2 {
+    font-weight: 300;
+    margin-bottom: 2rem;
+    font-size: 1.5rem;
+    border-bottom: 1px solid var(--glass-border);
+    padding-bottom: 1rem;
+}
+
+.upgrade-item {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.upgrade-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateX(-5px);
+}
+
+.upgrade-item.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.upgrade-name {
+    font-weight: 600;
+    display: block;
+}
+
+.upgrade-cost {
+    color: var(--accent-glow);
+    font-size: 0.85rem;
+}
+
+.upgrade-count {
+    float: right;
+    font-size: 0.8rem;
+    opacity: 0.5;
+}
+
+/* Floating Text (for +1s) */
+.floater {
+    position: absolute;
+    font-size: 1.2rem;
+    font-weight: bold;
+    color: rgba(255, 255, 255, 0.8);
+    pointer-events: none;
+    animation: floatUp 1s ease-out forwards;
+}
+
+@keyframes floatUp {
+    0% {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(-50px) scale(0.8);
+        opacity: 0;
+    }
+}
+
+/* Upgrade Visuals */
+.firefly {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    background: #ffff00;
+    border-radius: 50%;
+    box-shadow: 0 0 10px #ffff00;
+    animation: drift 20s linear infinite, blink 3s ease-in-out infinite alternate;
+}
+
+@keyframes drift {
+    from {
+        transform: translate(0, 0);
+    }
+
+    to {
+        transform: translate(var(--dx), var(--dy));
+    }
 }

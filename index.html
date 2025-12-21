@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,14 +10,36 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 </head>
+
 <body>
-    <div class="container">
-        <div class="card">
-            <h1 id="greeting">Hello, User.</h1>
-            <p>Welcome to the simplest project ever.</p>
-            <button id="action-btn">Click me</button>
+    <div id="game-container">
+        <div id="ambient-layer"></div>
+        <div id="particle-layer"></div>
+
+        <div class="center-piece">
+            <div id="orb" class="orb"></div>
+            <div class="ripple-ring"></div>
         </div>
+
+        <div class="hud">
+            <div class="score-container">
+                <h1 id="score-display">0</h1>
+                <p>Essence</p>
+            </div>
+        </div>
+
+        <div class="panel-toggle" id="panel-toggle">
+            <span>✨</span>
+        </div>
+
+        <aside class="upgrades-panel" id="upgrades-panel">
+            <h2>Manifestations</h2>
+            <div id="upgrades-list" class="upgrades-list">
+                <!-- Upgrades injected here by JS -->
+            </div>
+        </aside>
     </div>
     <script src="script.js"></script>
 </body>
+
 </html>
