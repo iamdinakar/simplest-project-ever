@@ -1,9 +1,11 @@
 class Game {
     constructor() {
+        // State
         this.essence = 0;
         this.lifetimeEssence = 0;
         this.clickValue = 1;
         this.autoIncome = 0;
+        this.resonance = 0; // 0 to 100
 
         // Milestones
         this.milestones = [
@@ -31,16 +33,33 @@ class Game {
         this.lastTime = Date.now();
         requestAnimationFrame(() => this.gameLoop());
 
+        // Save Loop
         setInterval(() => this.saveProgress(), 30000);
 
         // Visual loop for persistent effects
         this.visualLoop();
+
+        // Golden Spark Loop (Rare event)
+        setInterval(() => {
+            if (Math.random() > 0.6) this.spawnGoldenSpark();
+        }, 45000); // Check every 45s
     }
 
     handleClick(e) {
-        this.addEssence(this.clickValue);
+        // Boost resonance
+        this.resonance = Math.min(100, this.resonance + 15);
+
+        // Calculate multiplier based on resonance
+        // 0-50: 1x, 50-80: 2x, 80+: 5x
+        let multiplier = 1;
+        if (this.resonance > 80) multiplier = 5;
+        else if (this.resonance > 50) multiplier = 2;
+
+        const value = this.clickValue * multiplier;
+
+        this.addEssence(value);
         this.createRipple(e.clientX, e.clientY);
-        this.createFloatingText(e.clientX, e.clientY, `+${this.clickValue}`);
+        this.createFloatingText(e.clientX, e.clientY, `+${value}`);
     }
 
     addEssence(amount) {
@@ -59,7 +78,8 @@ class Game {
                 this.updateStageName(m.name);
 
                 // Trigger immediate visual
-                if (m.id === 'lotus') m.visual.call(this); // specific logic
+                if (m.id === 'lotus') this.spawnLotus();
+                if (m.id === 'rain') this.spawnRainDrop();
             }
         });
     }
@@ -69,29 +89,47 @@ class Game {
         const dt = (now - this.lastTime) / 1000;
 
         if (dt >= 0.1) {
+            // Auto Income
             if (this.autoIncome > 0) {
                 this.addEssence(this.autoIncome * dt);
             }
+
+            // Resonance Decay
+            if (this.resonance > 0) {
+                this.resonance = Math.max(0, this.resonance - (5 * dt)); // Decays 5 per sec
+                this.updateResonanceVisuals();
+            }
+
             this.lastTime = now;
         }
         requestAnimationFrame(() => this.gameLoop());
+    }
+
+    updateResonanceVisuals() {
+        // Subtle background shift or orb glow intensity
+        if (this.resonance > 80) {
+            this.orb.style.boxShadow = `0 0 ${60 + (this.resonance / 2)}px var(--orb-aura)`;
+            document.body.style.background = `radial-gradient(circle at center, #2a1b3d, #050511)`; // Purply shift
+        } else {
+            this.orb.style.boxShadow = '';
+            document.body.style.background = '';
+        }
     }
 
     visualLoop() {
         // Handle periodic visuals based on unlocked milestones
         setInterval(() => {
             const fireflyUnlocked = this.milestones.find(m => m.id === 'firefly').unlocked;
-            if (fireflyUnlocked && Math.random() > 0.7) {
+            if (fireflyUnlocked && Math.random() > 0.6) { // Slightly increased rate
                 this.spawnFirefly();
             }
 
             const rainUnlocked = this.milestones.find(m => m.id === 'rain').unlocked;
             if (rainUnlocked) {
-                // Rain is handled by spawned CSS elements usually, but here we spawn drops
                 this.spawnRainDrop();
             }
 
-        }, 1000); // Check every second
+        }, 1000);
     }
 
     // --- Visuals ---
@@ -102,7 +140,7 @@ class Game {
         ripple.style.left = `${x}px`;
         ripple.style.top = `${y}px`;
         this.gameContainer.appendChild(ripple);
-        setTimeout(() => ripple.remove(), 800);
+        setTimeout(() => ripple.remove(), 600); // Shorter duration
     }
 
     createFloatingText(x, y, text) {
@@ -129,7 +167,23 @@ class Game {
         fly.style.setProperty('--dx', dx);
         fly.style.setProperty('--dy', dy);
         document.getElementById('particle-layer').appendChild(fly);
-        setTimeout(() => fly.remove(), 20000);
+        setTimeout(() => fly.remove(), 8000); // Longer life
+    }
+
+    spawnGoldenSpark() {
+        const spark = document.createElement('div');
+        spark.className = 'golden-spark';
+        spark.style.top = (20 + Math.random() * 60) + '%'; // Random height
+
+        spark.addEventListener('click', (e) => {
+            e.stopPropagation(); // Don't click orb
+            this.addEssence(50); // Bonus!
+            this.createFloatingText(e.clientX, e.clientY, "+50 GOLDEN!");
+            spark.remove();
+        });
+
+        document.getElementById('game-container').appendChild(spark);
+        setTimeout(() => spark.remove(), 10000);
     }
 
     spawnRainDrop() {
@@ -186,11 +240,11 @@ class Game {
             lifetime: this.lifetimeEssence,
             milestones: this.milestones.map(m => ({ id: m.id, unlocked: m.unlocked }))
         };
-        localStorage.setItem('zenGardenDiffSave', JSON.stringify(data));
+        localStorage.setItem('zenGardenDiffSave_v2', JSON.stringify(data));
     }
 
     loadProgress() {
-        const saved = localStorage.getItem('zenGardenDiffSave');
+        const saved = localStorage.getItem('zenGardenDiffSave_v2');
         if (saved) {
             const data = JSON.parse(saved);
             this.essence = data.essence || 0;
@@ -203,7 +257,6 @@ class Game {
                         localM.unlocked = savedM.unlocked;
                         if (localM.unlocked) {
                             this.autoIncome += localM.income;
-                            // Trigger persistent visuals if needed
                             if (localM.id === 'lotus') this.spawnLotus();
                         }
                     }
