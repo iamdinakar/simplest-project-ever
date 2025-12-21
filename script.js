@@ -11,7 +11,10 @@ class Game {
         this.milestones = [
             { threshold: 50, id: 'firefly', name: 'Spark', message: 'The darkness stirs... Fireflies appear.', unlocked: false, income: 0.5, visual: this.spawnFirefly },
             { threshold: 200, id: 'rain', name: 'Drizzle', message: 'A gentle rain begins to fall.', unlocked: false, income: 2, visual: this.startRain },
-            { threshold: 1000, id: 'aurora', name: 'Aurora', message: 'The sky ignites with color.', unlocked: false, income: 25, visual: this.activateAurora }
+            { threshold: 500, id: 'breeze', name: 'Breeze', message: 'A cosmic wind begins to blow.', unlocked: false, income: 8, visual: this.spawnBreeze },
+            { threshold: 1000, id: 'aurora', name: 'Aurora', message: 'The sky ignites with color.', unlocked: false, income: 25, visual: this.activateAurora },
+            { threshold: 2500, id: 'starfield', name: 'Stardust', message: 'The void fills with light.', unlocked: false, income: 60, visual: this.activateStars },
+            { threshold: 5000, id: 'singularity', name: 'Singularity', message: 'The center pulses with infinite gravity.', unlocked: false, income: 150, visual: this.activateSingularity }
         ];
 
         // DOM Elements
@@ -22,10 +25,23 @@ class Game {
         this.notificationArea = document.getElementById('notification-area');
 
         // Setup Aurora Container
-        this.auroraContainer = document.createElement('div');
-        this.auroraContainer.className = 'aurora-container';
-        this.auroraContainer.innerHTML = '<div class="aurora-wave"></div><div class="aurora-wave"></div>';
-        this.gameContainer.insertBefore(this.auroraContainer, this.gameContainer.firstChild);
+        if (!document.querySelector('.aurora-container')) {
+            this.auroraContainer = document.createElement('div');
+            this.auroraContainer.className = 'aurora-container';
+            this.auroraContainer.innerHTML = '<div class="aurora-wave"></div><div class="aurora-wave"></div>';
+            this.gameContainer.insertBefore(this.auroraContainer, this.gameContainer.firstChild);
+        } else {
+            this.auroraContainer = document.querySelector('.aurora-container');
+        }
+
+        // Setup Star Field
+        if (!document.querySelector('.star-field')) {
+            this.starContainer = document.createElement('div');
+            this.starContainer.className = 'star-field';
+            this.gameContainer.insertBefore(this.starContainer, this.gameContainer.firstChild);
+        } else {
+            this.starContainer = document.querySelector('.star-field');
+        }
 
         this.init();
     }
@@ -33,8 +49,8 @@ class Game {
     init() {
         this.orb.addEventListener('click', (e) => this.handleClick(e));
 
-        // Setup click ripple on surrounding container to catch misses? No, simpler to stick to orb.
-        // But for "Shockwave" effect, we append to body/container.
+        // Parallax & Trail
+        document.addEventListener('mousemove', (e) => this.handleMouseMove(e));
 
         this.loadProgress();
         this.updateDisplay();
@@ -42,21 +58,52 @@ class Game {
         this.lastTime = Date.now();
         requestAnimationFrame(() => this.gameLoop());
 
-        // Visual loop for persistent effects
-        this.visualLoop();
-
         // Save Loop
         setInterval(() => this.saveProgress(), 30000);
 
+        // Visual loop for persistent effects
+        this.visualLoop();
+
         // Comet Loop (Rare event)
         setInterval(() => {
-            if (Math.random() > 0.6) this.spawnComet();
-        }, 45000);
+            if (Math.random() > 0.5) this.spawnComet();
+        }, 40000);
+    }
+
+    handleMouseMove(e) {
+        // Star Trail (Throttled)
+        if (Math.random() > 0.7) {
+            this.createTrailDot(e.clientX, e.clientY);
+        }
+
+        // Orb Parallax
+        // Calculate distance from center of screen
+        const centerX = window.innerWidth / 2;
+        const centerY = window.innerHeight / 2;
+        const percentX = (e.clientX - centerX) / centerX; // -1 to 1
+        const percentY = (e.clientY - centerY) / centerY; // -1 to 1
+
+        // Move the internal gradient opposite to mouse to simulate depth (or with it for 'looking at')
+        // Let's move the 'light source' towards the mouse
+        // Standard position is 30% 30%
+        const lightX = 30 + (percentX * 20);
+        const lightY = 30 + (percentY * 20);
+
+        this.orb.style.background = `radial-gradient(circle at ${lightX}% ${lightY}%, var(--orb-core), var(--orb-aura))`;
+    }
+
+    createTrailDot(x, y) {
+        const dot = document.createElement('div');
+        dot.className = 'trail-dot';
+        dot.style.left = x + 'px';
+        dot.style.top = y + 'px';
+        document.body.appendChild(dot);
+        setTimeout(() => dot.remove(), 600);
     }
 
     handleClick(e) {
         // Boost resonance
-        this.resonance = Math.min(100, this.resonance + 12); // Slightly harder to max out
+        this.resonance = Math.min(100, this.resonance + 12);
 
         // Multiplier
         let multiplier = 1;
@@ -69,8 +116,13 @@ class Game {
         this.createRipple(e.clientX, e.clientY);
         this.createFloatingText(e.clientX, e.clientY, `+${value}`);
 
+        // Score Bump
+        this.scoreDisplay.classList.remove('score-bump');
+        void this.scoreDisplay.offsetWidth; // Trigger reflow
+        this.scoreDisplay.classList.add('score-bump');
+
         // Micro-interaction: Shockwave on high resonance
-        if (this.resonance > 50) {
+        if (this.resonance > 60) {
             this.createShockwave();
         }
     }
@@ -92,7 +144,7 @@ class Game {
 
                 // Trigger immediate visual
                 if (m.id === 'aurora') this.activateAurora();
-                if (m.id === 'rain') this.spawnRainDrop();
+                if (m.id === 'starfield') this.activateStars();
             }
         });
     }
@@ -109,7 +161,7 @@ class Game {
 
             // Resonance Decay
             if (this.resonance > 0) {
-                this.resonance = Math.max(0, this.resonance - (8 * dt)); // Faster decay for better rhythm challenge
+                this.resonance = Math.max(0, this.resonance - (8 * dt));
                 this.updateAtmosphere();
             }
 
@@ -119,28 +171,40 @@ class Game {
     }
 
     updateAtmosphere() {
-        // Dynamic background interpolation
-        // Standard: #050511 (Hue 240, Sat 54, Light 4)
-        // High Res: #1a0b2e (Hue 265, Sat 60, Light 11) - Purple-ish
-
-        // Simply toggling classes or styles based on tier is safer for perf than constant HSL calc
-        // But let's try a subtle opacity overlay approach or direct style if user asks for "intensity"
-
         if (this.resonance > 90) {
-            this.orb.style.boxShadow = `0 0 100px var(--orb-aura), inset 0 0 30px #fff`; // Super glow
+            this.orb.style.boxShadow = `0 0 100px var(--orb-aura), inset 0 0 30px #fff`;
             document.body.style.background = `radial-gradient(circle at center, #2e1a47, #050511)`;
         } else if (this.resonance > 50) {
             this.orb.style.boxShadow = `0 0 70px var(--orb-aura)`;
             document.body.style.background = `radial-gradient(circle at center, #1a0b2e, #050511)`;
         } else {
-            this.orb.style.boxShadow = ''; // Default
-            document.body.style.background = ''; // Revert to CSS
+            this.orb.style.boxShadow = '';
+            document.body.style.background = '';
         }
     }
 
     activateAurora() {
-        // Fade in
         this.auroraContainer.style.opacity = 0.6;
+    }
+
+    activateStars() {
+        this.starContainer.style.opacity = 1;
+        // Generate stars if empty
+        if (this.starContainer.children.length === 0) {
+            for (let i = 0; i < 100; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDelay = Math.random() * 4 + 's';
+                this.starContainer.appendChild(star);
+            }
+        }
+    }
+
+    activateSingularity() {
+        // Visual shift for final stage
+        // Maybe pulse the orb rapidly?
     }
 
     visualLoop() {
@@ -155,11 +219,17 @@ class Game {
                 this.spawnRainDrop();
             }
 
-            // Re-check aurora visibility (in case of page reload)
-            const auroraUnlocked = this.milestones.find(m => m.id === 'aurora').unlocked;
-            if (auroraUnlocked && this.auroraContainer.style.opacity === '0') {
-                this.activateAurora();
+            const breezeUnlocked = this.milestones.find(m => m.id === 'breeze').unlocked;
+            if (breezeUnlocked && Math.random() > 0.6) {
+                this.spawnBreeze();
             }
+
+            // Re-check persistent visuals
+            const auroraUnlocked = this.milestones.find(m => m.id === 'aurora').unlocked;
+            if (auroraUnlocked && this.auroraContainer.style.opacity === '0') this.activateAurora();
+
+            const starsUnlocked = this.milestones.find(m => m.id === 'starfield').unlocked;
+            if (starsUnlocked && this.starContainer.children.length === 0) this.activateStars();
 
         }, 1000);
     }
@@ -171,8 +241,6 @@ class Game {
         ripple.className = 'ripple';
         ripple.style.left = `${x}px`;
         ripple.style.top = `${y}px`;
-        // Randomize rotation/scale slightly for organic feel
-        // handled in CSS or here
         this.gameContainer.appendChild(ripple);
         setTimeout(() => ripple.remove(), 600);
     }
@@ -211,6 +279,16 @@ class Game {
         setTimeout(() => fly.remove(), 8000);
     }
 
+    spawnBreeze() {
+        const line = document.createElement('div');
+        line.className = 'wind-line';
+        line.style.top = Math.random() * 100 + 'vh';
+        // Random width
+        line.style.width = (50 + Math.random() * 150) + 'px';
+        document.getElementById('ambient-layer').appendChild(line);
+        setTimeout(() => line.remove(), 3000);
+    }
+
     spawnComet() {
         const comet = document.createElement('div');
         comet.className = 'comet';
@@ -219,7 +297,7 @@ class Game {
             e.stopPropagation();
             this.addEssence(50);
             this.createFloatingText(e.clientX, e.clientY, "+50 STARDUST!");
-            this.createShockwave(); // Big impact
+            this.createShockwave();
             comet.remove();
         });
 
@@ -235,6 +313,16 @@ class Game {
         drop.style.animationDuration = (0.5 + Math.random() * 0.5) + 's';
         document.getElementById('ambient-layer').appendChild(drop);
         setTimeout(() => drop.remove(), 1000);
+    }
+
+    spawnLotus() {
+        const lotus = document.createElement('div');
+        lotus.className = 'lotus';
+        lotus.style.left = '50%';
+        lotus.style.top = '50%';
+        lotus.style.zIndex = '0';
+        lotus.style.transform = 'translate(-50%, -50%) scale(2)';
+        document.getElementById('ambient-layer').appendChild(lotus);
     }
 
     // --- UI ---
@@ -267,11 +355,11 @@ class Game {
             lifetime: this.lifetimeEssence,
             milestones: this.milestones.map(m => ({ id: m.id, unlocked: m.unlocked }))
         };
-        localStorage.setItem('zenGardenDiffSave_v3', JSON.stringify(data));
+        localStorage.setItem('zenGardenDiffSave_v4', JSON.stringify(data));
     }
 
     loadProgress() {
-        const saved = localStorage.getItem('zenGardenDiffSave_v3');
+        const saved = localStorage.getItem('zenGardenDiffSave_v4');
         if (saved) {
             const data = JSON.parse(saved);
             this.essence = data.essence || 0;
@@ -285,11 +373,11 @@ class Game {
                         if (localM.unlocked) {
                             this.autoIncome += localM.income;
                             if (localM.id === 'aurora') this.activateAurora();
+                            if (localM.id === 'starfield') this.activateStars();
                         }
                     }
                 });
             }
-            // Update stage name based on last unlocked
             const unlocked = this.milestones.filter(m => m.unlocked);
             if (unlocked.length > 0) {
                 this.stageName.textContent = unlocked[unlocked.length - 1].name;
