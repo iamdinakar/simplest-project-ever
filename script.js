@@ -1,369 +1,2315 @@
+/**
+ * Procedural Web Audio soundscape — zero external assets.
+ * Synthesizes pentatonic glass chimes, rhythmic harmonic intervals,
+ * milestone swells, comet arpeggios, ambient pad, dynamic filtered rain,
+ * and rare cozy distant thunder swells.
+ */
+class AudioEngine {
+    constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.rainGain = null;
+        this.rainFilter = null;
+        this.droneGain = null;
+        this.noiseBuffer = null;
+        this.enabled = true;
+        this.initialized = false;
+        // D-major pentatonic spanning two+ octaves
+        this.scale = [
+            293.66, 329.63, 369.99, 440.00, 493.88,
+            587.33, 659.25, 739.99, 880.00, 987.77,
+            1174.66, 1318.51
+        ];
+        this.noteIndex = 0;
+    }
+
+    init() {
+        if (this.initialized) {
+            if (this.ctx && this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => {});
+            }
+            return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        try {
+            this.ctx = new AudioCtx();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = this.enabled ? 0.56 : 0;
+            this.masterGain.connect(this.ctx.destination);
+
+            this._createNoiseBuffer();
+            this._setupAmbientDrone();
+            this._setupRainNoise();
+            this.initialized = true;
+        } catch {
+            // Audio unavailable; fail silently so gameplay continues smoothly.
+        }
+    }
+
+    _createNoiseBuffer() {
+        const sampleRate = this.ctx.sampleRate;
+        const length = sampleRate * 2;
+        const buffer = this.ctx.createBuffer(1, length, sampleRate);
+        const data = buffer.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < length; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.99886 * b0 + white * 0.0555179;
+            b1 = 0.99332 * b1 + white * 0.0750759;
+            b2 = 0.96900 * b2 + white * 0.1538520;
+            b3 = 0.86650 * b3 + white * 0.3104856;
+            b4 = 0.55000 * b4 + white * 0.5329522;
+            b5 = -0.7616 * b5 - white * 0.0168980;
+            data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
+            b6 = white * 0.115926;
+        }
+        this.noiseBuffer = buffer;
+    }
+
+    _setupAmbientDrone() {
+        this.droneGain = this.ctx.createGain();
+        this.droneGain.gain.value = 0;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 260;
+
+        [73.42, 110.0, 146.83].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            osc.type = i === 0 ? 'sine' : 'triangle';
+            osc.frequency.value = freq;
+            const g = this.ctx.createGain();
+            g.gain.value = i === 0 ? 0.068 : 0.02;
+            osc.connect(g);
+            g.connect(filter);
+            osc.start();
+        });
+
+        filter.connect(this.droneGain);
+        this.droneGain.connect(this.masterGain);
+    }
+
+    _setupRainNoise() {
+        const source = this.ctx.createBufferSource();
+        source.buffer = this.noiseBuffer;
+        source.loop = true;
+
+        this.rainFilter = this.ctx.createBiquadFilter();
+        this.rainFilter.type = 'bandpass';
+        this.rainFilter.frequency.value = 860;
+        this.rainFilter.Q.value = 0.6;
+
+        this.rainGain = this.ctx.createGain();
+        this.rainGain.gain.value = 0;
+
+        source.connect(this.rainFilter);
+        this.rainFilter.connect(this.rainGain);
+        this.rainGain.connect(this.masterGain);
+        source.start();
+    }
+
+    setEnabled(enabled) {
+        this.enabled = enabled;
+        if (!this.initialized || !this.masterGain) return;
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setTargetAtTime(enabled ? 0.56 : 0, now, 0.08);
+    }
+
+    updateAmbience(rainLevel, stageRatio, resonance) {
+        if (!this.initialized) return;
+        const now = this.ctx.currentTime;
+        if (this.droneGain) {
+            const target = 0.24 + stageRatio * 0.48 + resonance * 0.22;
+            this.droneGain.gain.setTargetAtTime(target, now, 0.6);
+        }
+        if (this.rainGain && this.rainFilter) {
+            const targetGain = rainLevel * 0.46;
+            const targetFreq = 700 + rainLevel * 1050;
+            this.rainGain.gain.setTargetAtTime(targetGain, now, 0.35);
+            this.rainFilter.frequency.setTargetAtTime(targetFreq, now, 0.35);
+        }
+    }
+
+    _triggerVoice(freq, now, vol, decay, pan = 0, harmonic = 0.22) {
+        const osc = this.ctx.createOscillator();
+        const overtone = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const overGain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        overtone.type = 'triangle';
+        overtone.frequency.setValueAtTime(freq * 2, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(vol, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+
+        overGain.gain.setValueAtTime(0.0001, now);
+        overGain.gain.exponentialRampToValueAtTime(vol * harmonic, now + 0.01);
+        overGain.gain.exponentialRampToValueAtTime(0.0001, now + decay * 0.42);
+
+        osc.connect(gain);
+        overtone.connect(overGain);
+        overGain.connect(gain);
+
+        if (this.ctx.createStereoPanner) {
+            const panner = this.ctx.createStereoPanner();
+            panner.pan.value = Math.max(-0.55, Math.min(0.55, pan));
+            gain.connect(panner);
+            panner.connect(this.masterGain);
+        } else {
+            gain.connect(this.masterGain);
+        }
+
+        osc.start(now);
+        overtone.start(now);
+        osc.stop(now + decay + 0.08);
+        overtone.stop(now + decay * 0.48 + 0.05);
+    }
+
+    playTap(resonance, pan = 0, harmonicFlow = false) {
+        if (!this.enabled || !this.initialized) return;
+        const now = this.ctx.currentTime;
+        const maxBase = this.scale.length - 5;
+        const baseIdx = Math.min(maxBase, Math.floor(resonance * maxBase));
+        const idx = baseIdx + (this.noteIndex % 4);
+        this.noteIndex++;
+
+        const vol = 0.085 + resonance * 0.05;
+        const decay = 0.58 + resonance * 0.45;
+        this._triggerVoice(this.scale[idx], now, vol, decay, pan, 0.22);
+
+        // Harmonic Flow adds a shimmering fifth/third upper voice
+        if (harmonicFlow) {
+            const upper = this.scale[Math.min(this.scale.length - 1, idx + 2)];
+            this._triggerVoice(upper, now + 0.025, vol * 0.42, decay * 1.15, -pan * 0.6, 0.14);
+        }
+    }
+
+    playSurge() {
+        if (!this.enabled || !this.initialized) return;
+        const now = this.ctx.currentTime;
+        const notes = [293.66, 440.0, 587.33, 739.99, 880.0, 1174.66];
+        notes.forEach((f, i) => {
+            this._triggerVoice(f, now + i * 0.045, 0.085, 1.8, (i / 5 - 0.5) * 0.8, 0.2);
+        });
+    }
+
+    playCometCatch() {
+        if (!this.enabled || !this.initialized) return;
+        const now = this.ctx.currentTime;
+        const notes = [587.33, 739.99, 880.0, 1174.66, 1318.51];
+        notes.forEach((f, i) => {
+            this._triggerVoice(f, now + i * 0.05, 0.095, 0.88, (i - 2) * 0.18, 0.24);
+        });
+    }
+
+    playMilestone() {
+        if (!this.enabled || !this.initialized) return;
+        const now = this.ctx.currentTime;
+        const chord = [146.83, 220.0, 293.66, 369.99, 440.0, 587.33];
+        chord.forEach((freq, i) => {
+            const t = now + i * 0.065;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = i < 2 ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq, t);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.072, t + 0.35);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 3.1);
+            osc.connect(g);
+            g.connect(this.masterGain);
+            osc.start(t);
+            osc.stop(t + 3.3);
+        });
+    }
+
+    playDistantThunder() {
+        if (!this.enabled || !this.initialized || !this.noiseBuffer) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        src.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(145, now);
+        filter.frequency.exponentialRampToValueAtTime(52, now + 3.2);
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.28, now + 0.45);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 3.6);
+
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(this.masterGain);
+        src.start(now);
+        src.stop(now + 3.8);
+    }
+}
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const lerpColor = (c1, c2, t) => [
+    c1[0] + (c2[0] - c1[0]) * t,
+    c1[1] + (c2[1] - c1[1]) * t,
+    c1[2] + (c2[2] - c1[2]) * t
+];
+const rgbStr = (c, a = 1) =>
+    a >= 1
+        ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`
+        : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a.toFixed(3)})`;
+
 class Game {
     constructor() {
-        // State
+        // Core progression
         this.essence = 0;
         this.lifetimeEssence = 0;
         this.clickValue = 1;
         this.autoIncome = 0;
-        this.resonance = 0; // 0 to 100
+        this.resonance = 0;
+        this.autoNoticeShown = false;
+        this.hasClicked = false;
 
-        // Milestones
+        // Rhythm / Harmonic Flow
+        this.lastTapWallTime = 0;
+        this.flowStreak = 0;
+        this.flowPulse = 0;
+        this.clickTimestamps = [];
+        this.cps = 0;
+
+        // Smoothed atmospheric scalars
+        this.displayResonance = 0;
+        this.flash = 0;
+        this.lightningFlash = 0;
+        this.rainIntensity = 0;
+        this.horizonAlpha = 0;
+        this.auroraAlpha = 0;
+        this.starAlpha = 0;
+        this.nebulaAlpha = 0;
+        this.cymaticsAlpha = 0;
+        this.singularityAlpha = 0;
+        this.convergenceAlpha = 0;
+        this.simTime = 0;
+        this.lastAccentKey = '';
+        this.lastThunderCheck = 0;
+
+        // Cohesive palette state
+        this.bgCenter = [20, 14, 48];
+        this.bgEdge = [5, 5, 17];
+        this.accent = [168, 128, 255];
+
+        // Pointer + silky ribbon trail
+        this.pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2, nx: 0, ny: 0, active: false };
+        this.ribbon = [];
+        this.lastRibbonPoint = 0;
+        this.lightX = 34;
+        this.lightY = 30;
+
+        // 10 rich atmospheric & cosmic milestones
         this.milestones = [
-            { threshold: 50, id: 'firefly', name: 'Spark', message: 'The darkness stirs... Fireflies appear.', unlocked: false, income: 0.5, visual: this.spawnFirefly },
-            { threshold: 200, id: 'rain', name: 'Drizzle', message: 'A gentle rain begins to fall.', unlocked: false, income: 2, visual: this.startRain },
-            { threshold: 500, id: 'satellite', name: 'Gravity', message: 'The core exerts influence. A satellite enters orbit.', unlocked: false, income: 8, visual: this.spawnSatellite },
-            { threshold: 1000, id: 'aurora', name: 'Aurora', message: 'The sky ignites with color.', unlocked: false, income: 25, visual: this.activateAurora },
-            { threshold: 2500, id: 'starfield', name: 'Stardust', message: 'The void fills with light.', unlocked: false, income: 60, visual: this.activateStars },
-            { threshold: 5000, id: 'singularity', name: 'Singularity', message: 'The center pulses with infinite gravity.', unlocked: false, income: 150, visual: this.activateSingularity }
+            {
+                threshold: 50,
+                id: 'firefly',
+                name: 'Spark',
+                income: 0.5,
+                message: 'Fireflies awaken — Essence now gathers on its own (+0.5/s).',
+                unlocked: false,
+                palette: { center: [24, 19, 56], edge: [6, 7, 20], accent: [186, 158, 255] }
+            },
+            {
+                threshold: 150,
+                id: 'horizon',
+                name: 'Horizon',
+                income: 1.5,
+                message: 'A mirror-still horizon emerges beneath the light.',
+                unlocked: false,
+                palette: { center: [20, 26, 62], edge: [5, 8, 22], accent: [138, 174, 255] }
+            },
+            {
+                threshold: 350,
+                id: 'rain',
+                name: 'Drizzle',
+                income: 4,
+                message: 'A gentle drizzle falls. Tap faster to summon rain.',
+                unlocked: false,
+                palette: { center: [16, 30, 62], edge: [5, 9, 22], accent: [110, 194, 255] }
+            },
+            {
+                threshold: 700,
+                id: 'satellite',
+                name: 'Orbit',
+                income: 10,
+                message: 'Gravity holds. A luminous moon enters orbit.',
+                unlocked: false,
+                palette: { center: [28, 24, 68], edge: [7, 7, 24], accent: [162, 166, 255] }
+            },
+            {
+                threshold: 1400,
+                id: 'aurora',
+                name: 'Aurora',
+                income: 26,
+                message: 'Northern lights unfold across the mirrored sky.',
+                unlocked: false,
+                palette: { center: [14, 42, 62], edge: [5, 12, 24], accent: [86, 240, 198] }
+            },
+            {
+                threshold: 2800,
+                id: 'starfield',
+                name: 'Starlight',
+                income: 60,
+                message: 'Constellations awaken — watch for meteor showers.',
+                unlocked: false,
+                palette: { center: [22, 26, 72], edge: [6, 7, 22], accent: [148, 218, 255] }
+            },
+            {
+                threshold: 5000,
+                id: 'nebula',
+                name: 'Nebula',
+                income: 130,
+                message: 'Drifting nebula clouds glow with shafts of light.',
+                unlocked: false,
+                palette: { center: [48, 20, 74], edge: [9, 6, 24], accent: [228, 134, 255] }
+            },
+            {
+                threshold: 8500,
+                id: 'cymatics',
+                name: 'Cymatics',
+                income: 260,
+                message: 'Every touch weaves sacred geometry in the air.',
+                unlocked: false,
+                palette: { center: [26, 38, 78], edge: [7, 10, 26], accent: [122, 248, 232] }
+            },
+            {
+                threshold: 14000,
+                id: 'singularity',
+                name: 'Singularity',
+                income: 520,
+                message: 'The core bends light into a quiet halo.',
+                unlocked: false,
+                palette: { center: [52, 24, 78], edge: [10, 6, 22], accent: [250, 176, 132] }
+            },
+            {
+                threshold: 24000,
+                id: 'convergence',
+                name: 'Convergence',
+                income: 1100,
+                message: 'Sky, light, and rhythm move as one.',
+                unlocked: false,
+                palette: { center: [42, 34, 84], edge: [8, 8, 24], accent: [255, 224, 148] }
+            }
         ];
 
-        // DOM Elements
+        // Entity pools
+        this.fireflies = [];
+        this.rainDrops = [];
+        this.waterRipples = [];
+        this.splashMist = [];
+        this.stars = [];
+        this.nebulaClouds = [];
+        this.mountains = [];
+        this.cymaticWaves = [];
+        this.ripples = [];
+        this.shockwaves = [];
+        this.sparks = [];
+        this.homingOrbs = [];
+        this.filaments = [];
+        this.floaters = [];
+        this.comets = [];
+        this.moonTrails = [[], []];
+        this.moonAngles = [Math.random() * Math.PI * 2, Math.PI];
+        this.nextCometTimer = 14 + Math.random() * 10;
+        this.nextShowerTimer = 55 + Math.random() * 30;
+        this.harmonicPulseTimer = 0;
+
+        // DOM references
+        this.canvas = document.getElementById('world-canvas');
+        this.ctx = this.canvas.getContext('2d');
         this.orb = document.getElementById('orb');
+        this.orbHalo = document.getElementById('orb-halo');
         this.scoreDisplay = document.getElementById('score-display');
+        this.rateDisplay = document.getElementById('rate-display');
         this.stageName = document.getElementById('stage-name');
-        this.gameContainer = document.getElementById('game-container');
+        this.multiplierBadge = document.getElementById('multiplier-badge');
+        this.flowBadge = document.getElementById('flow-badge');
+        this.progressTrack = document.querySelector('.progress-track');
+        this.progressFill = document.getElementById('progress-fill');
         this.notificationArea = document.getElementById('notification-area');
+        this.hintText = document.getElementById('hint-text');
+        this.soundToggle = document.getElementById('sound-toggle');
+        this.iconSoundOn = document.getElementById('icon-sound-on');
+        this.iconSoundOff = document.getElementById('icon-sound-off');
+        this.resetBtn = document.getElementById('reset-btn');
+        this.resetConfirmTimer = null;
 
-        // Setup Aurora Container
-        this.auroraContainer = document.querySelector('.aurora-container');
-        if (!this.auroraContainer) {
-            this.auroraContainer = document.createElement('div');
-            this.auroraContainer.className = 'aurora-container';
-            this.auroraContainer.innerHTML = '<div class="aurora-wave"></div><div class="aurora-wave"></div>';
-            this.gameContainer.insertBefore(this.auroraContainer, this.gameContainer.firstChild);
-        }
-
-        // Setup Star Field
-        this.starContainer = document.querySelector('.star-field');
-        if (!this.starContainer) {
-            this.starContainer = document.createElement('div');
-            this.starContainer.className = 'star-field';
-            this.gameContainer.insertBefore(this.starContainer, this.gameContainer.firstChild);
-        }
+        this.audio = new AudioEngine();
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
         this.init();
     }
 
     init() {
-        this.orb.addEventListener('click', (e) => this.handleClick(e));
-
-        // Parallax & Trail
-        document.addEventListener('mousemove', (e) => this.handleMouseMove(e));
-
+        this.resize();
+        this._seedStars();
+        this._seedNebula();
+        this._seedMountains();
         this.loadProgress();
-        this.updateDisplay();
+        this._syncSoundUI();
 
-        this.lastTime = Date.now();
-        requestAnimationFrame(() => this.gameLoop());
+        // Sync initial alphas immediately on reload
+        this.horizonAlpha = this.isUnlocked('horizon') ? 1 : 0;
+        this.auroraAlpha = this.isUnlocked('aurora') ? 1 : 0;
+        this.starAlpha = this.isUnlocked('starfield') ? 1 : 0;
+        this.nebulaAlpha = this.isUnlocked('nebula') ? 1 : 0;
+        this.cymaticsAlpha = this.isUnlocked('cymatics') ? 1 : 0;
+        this.singularityAlpha = this.isUnlocked('singularity') ? 1 : 0;
+        this.convergenceAlpha = this.isUnlocked('convergence') ? 1 : 0;
+        if (this.isUnlocked('rain')) this.rainIntensity = 0.2;
 
-        // Save Loop
-        setInterval(() => this.saveProgress(), 30000);
-
-        // Visual loop for persistent effects
-        this.visualLoop();
-
-        // Comet Loop (Rare event)
-        setInterval(() => {
-            if (Math.random() > 0.5) this.spawnComet();
-        }, 40000);
-    }
-
-    handleMouseMove(e) {
-        // Star Trail (Throttled)
-        if (Math.random() > 0.7) {
-            this.createTrailDot(e.clientX, e.clientY);
+        if (this.hasClicked || this.lifetimeEssence > 0) {
+            this.hintText.classList.add('hidden');
         }
 
-        // Orb Parallax
-        const centerX = window.innerWidth / 2;
-        const centerY = window.innerHeight / 2;
-        const percentX = (e.clientX - centerX) / centerX;
-        const percentY = (e.clientY - centerY) / centerY;
+        this.updateDisplay();
+        this.updateProgressBar();
+        this._bindEvents();
 
-        const lightX = 30 + (percentX * 20);
-        const lightY = 30 + (percentY * 20);
-
-        this.orb.style.background = `radial-gradient(circle at ${lightX}% ${lightY}%, var(--orb-core), var(--orb-aura))`;
+        this.lastFrameTime = performance.now();
+        this.lastTickTime = Date.now();
+        this.saveInterval = setInterval(() => this.saveProgress(), 15000);
+        requestAnimationFrame((t) => this.loop(t));
     }
 
-    createTrailDot(x, y) {
-        const dot = document.createElement('div');
-        dot.className = 'trail-dot';
-        dot.style.left = x + 'px';
-        dot.style.top = y + 'px';
-        document.body.appendChild(dot);
-        setTimeout(() => dot.remove(), 600);
+    _bindEvents() {
+        window.addEventListener('resize', () => this.resize());
+
+        this.orb.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            this.audio.init();
+            this.handleOrbTap(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            if (e.code === 'Space' && e.target === document.body) {
+                e.preventDefault();
+                this.audio.init();
+                this.handleOrbTap(this.width / 2, this.height / 2);
+            }
+        });
+        this.orb.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'Enter') {
+                e.preventDefault();
+                this.audio.init();
+                this.handleOrbTap(this.width / 2, this.height / 2);
+            }
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            this.pointer.x = e.clientX;
+            this.pointer.y = e.clientY;
+            this.pointer.nx = (e.clientX - this.width / 2) / Math.max(1, this.width / 2);
+            this.pointer.ny = (e.clientY - this.height / 2) / Math.max(1, this.height / 2);
+            this.pointer.active = true;
+
+            const now = performance.now();
+            if (now - this.lastRibbonPoint >= 16) {
+                this.lastRibbonPoint = now;
+                this.ribbon.push({ x: e.clientX, y: e.clientY, life: 0, maxLife: 0.48 });
+                if (this.ribbon.length > 26) this.ribbon.shift();
+            }
+
+            const overComet = this._findCometAt(e.clientX, e.clientY) !== -1;
+            this.canvas.classList.toggle('comet-hover', overComet);
+        }, { passive: true });
+
+        window.addEventListener('pointerleave', () => {
+            this.pointer.active = false;
+        });
+
+        this.canvas.addEventListener('pointerdown', (e) => {
+            this.audio.init();
+            const idx = this._findCometAt(e.clientX, e.clientY);
+            if (idx !== -1) {
+                this._catchComet(idx, e.clientX, e.clientY);
+            }
+        });
+
+        this.soundToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.audio.init();
+            this.audio.setEnabled(!this.audio.enabled);
+            this._syncSoundUI();
+            this.saveProgress();
+        });
+
+        this.resetBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (this.resetBtn.classList.contains('confirm')) {
+                this._resetProgress();
+            } else {
+                this.resetBtn.classList.add('confirm');
+                this.resetBtn.title = 'Click again to reset';
+                this.showToast('Tap reset again to begin anew.', 3500);
+                clearTimeout(this.resetConfirmTimer);
+                this.resetConfirmTimer = setTimeout(() => {
+                    this.resetBtn.classList.remove('confirm');
+                    this.resetBtn.title = 'Reset progress';
+                }, 3500);
+            }
+        });
+
+        window.addEventListener('beforeunload', () => this.saveProgress());
     }
 
-    handleClick(e) {
-        // Boost resonance
-        this.resonance = Math.min(100, this.resonance + 12);
+    resize() {
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.canvas.width = Math.floor(this.width * this.dpr);
+        this.canvas.height = Math.floor(this.height * this.dpr);
+        this.canvas.style.width = `${this.width}px`;
+        this.canvas.style.height = `${this.height}px`;
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        this._seedStars();
+        this._seedNebula();
+        this._seedMountains();
+        this.moonTrails = [[], []];
+    }
 
-        // Multiplier
-        let multiplier = 1;
-        if (this.resonance > 80) multiplier = 5;
-        else if (this.resonance > 50) multiplier = 2;
+    getHorizonY() {
+        return this.height * 0.81;
+    }
 
-        const value = this.clickValue * multiplier;
+    getOrbRadius() {
+        return this.width <= 600 ? 59 : 68;
+    }
 
-        this.addEssence(value);
-        this.createRipple(e.clientX, e.clientY);
-        this.createFloatingText(e.clientX, e.clientY, `+${value}`);
+    isUnlocked(id) {
+        const m = this.milestones.find((item) => item.id === id);
+        return Boolean(m && m.unlocked);
+    }
 
-        // Score Bump
+    getUnlockedCount() {
+        return this.milestones.reduce((n, m) => n + (m.unlocked ? 1 : 0), 0);
+    }
+
+    getMultiplier() {
+        if (this.resonance >= 82) return 5;
+        if (this.resonance >= 58) return 3;
+        if (this.resonance >= 32) return 2;
+        return 1;
+    }
+
+    getCurrentPalette() {
+        const unlocked = this.milestones.filter((m) => m.unlocked);
+        const base = unlocked.length === 0
+            ? { center: [20, 14, 48], edge: [5, 5, 17], accent: [168, 128, 255] }
+            : unlocked[unlocked.length - 1].palette;
+
+        // Anticipation shimmer: subtly blend toward the next milestone past 75%
+        const next = this.milestones.find((m) => !m.unlocked);
+        if (!next) return base;
+        const idx = this.milestones.indexOf(next);
+        const prevT = idx === 0 ? 0 : this.milestones[idx - 1].threshold;
+        const progress = clamp((this.lifetimeEssence - prevT) / Math.max(1, next.threshold - prevT), 0, 1);
+        if (progress > 0.72) {
+            const blend = ((progress - 0.72) / 0.28) * 0.36;
+            return {
+                center: lerpColor(base.center, next.palette.center, blend),
+                edge: lerpColor(base.edge, next.palette.edge, blend),
+                accent: lerpColor(base.accent, next.palette.accent, blend)
+            };
+        }
+        return base;
+    }
+
+    /* ----------------------------------------------------------
+       Interaction, Harmonic Flow & Surges
+       ---------------------------------------------------------- */
+
+    handleOrbTap(x, y) {
+        if (!this.hasClicked) {
+            this.hasClicked = true;
+            this.hintText.classList.add('hidden');
+        }
+
+        const now = performance.now();
+        this.clickTimestamps.push(now);
+        while (this.clickTimestamps.length && now - this.clickTimestamps[0] > 2000) {
+            this.clickTimestamps.shift();
+        }
+        this.cps = this.clickTimestamps.length / 2;
+
+        // Harmonic Flow detection: calm rhythmic taps (0.14s–1.15s apart) build a streak
+        const gap = this.lastTapWallTime > 0 ? (now - this.lastTapWallTime) / 1000 : 99;
+        this.lastTapWallTime = now;
+        const inFlow = gap >= 0.14 && gap <= 1.15;
+        if (inFlow) {
+            this.flowStreak++;
+            this.flowPulse = 1;
+        } else {
+            this.flowStreak = 1;
+        }
+        const harmonicActive = this.flowStreak >= 5;
+
+        // Resonance boost
+        const boost = 10 + Math.min(8, this.cps * 1.1) + (harmonicActive ? 2 : 0);
+        this.resonance = Math.min(100, this.resonance + boost);
+        const resNorm = this.resonance / 100;
+
+        // Reward grows with stage evolution, resonance multiplier, and subtle flow bonus
+        const stageBonus = this.getUnlockedCount();
+        const multiplier = this.getMultiplier();
+        const flowBonus = harmonicActive ? Math.floor(1 + Math.min(6, this.flowStreak / 8)) : 0;
+        const gain = (this.clickValue + Math.floor(stageBonus * 0.9) + flowBonus) * multiplier;
+
+        this.addEssence(gain);
+
+        // Pure luminous flash on the static orb — zero motion
+        this.flash = Math.min(1, this.flash + 0.56 + resNorm * 0.44);
+
+        const cx = this.width / 2;
+        const cy = this.height / 2;
+        const orbRadius = this.getOrbRadius();
+        const pan = clamp((x - cx) / 140, -0.5, 0.5);
+        this.audio.playTap(resNorm, pan, harmonicActive);
+
+        // 1. Expanding crisp luminous ripple
+        this.ripples.push({
+            x: cx,
+            y: cy,
+            radius: orbRadius * 0.96,
+            speed: 145 + resNorm * 255 + this.cps * 16,
+            maxRadius: orbRadius + 145 + resNorm * 280,
+            alpha: 0.48 + resNorm * 0.42,
+            width: 1.2 + resNorm * 2.1,
+            color: harmonicActive ? lerpColor(this.accent, [255, 226, 158], 0.4) : [...this.accent]
+        });
+
+        // 2. Signature Harmonic Cymatic wave (starts delicately right away, blossoms dramatically later!)
+        const cymaticPetals = this.isUnlocked('convergence') ? 12
+            : this.isUnlocked('cymatics') ? (resNorm > 0.65 ? 9 : 7)
+            : resNorm > 0.7 ? 7
+            : resNorm > 0.38 ? 5
+            : 3;
+        if (this.cymaticWaves.length < 10) {
+            this.cymaticWaves.push({
+                radius: orbRadius * 1.02,
+                speed: 88 + resNorm * 130,
+                maxRadius: orbRadius + 120 + resNorm * 210 + (this.cymaticsAlpha * 90),
+                petals: cymaticPetals,
+                amp: 4 + resNorm * 11 + this.cymaticsAlpha * 7,
+                phase: Math.random() * Math.PI * 2,
+                spin: (Math.random() > 0.5 ? 1 : -1) * (0.45 + resNorm * 0.9),
+                alpha: 0.22 + resNorm * 0.35 + this.cymaticsAlpha * 0.25,
+                color: [...this.accent],
+                prism: harmonicActive || this.cymaticsAlpha > 0.2
+            });
+        }
+
+        // 3. Sympathetic firefly glow pulse on tap!
+        for (const f of this.fireflies) {
+            const dist = Math.hypot(f.x - cx, f.y - cy);
+            if (dist < 380 + resNorm * 240) {
+                f.syncGlow = Math.min(1, f.syncGlow + (1 - dist / 640) * 0.95);
+            }
+        }
+
+        // 4. Prismatic radiating click sparks
+        const sparkCount = 4 + Math.floor(resNorm * 8) + Math.min(6, Math.floor(stageBonus / 1.5));
+        for (let i = 0; i < sparkCount; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 75 + Math.random() * (165 + resNorm * 210);
+            const useGold = harmonicActive && Math.random() > 0.45;
+            this.sparks.push({
+                x: cx + Math.cos(angle) * (orbRadius * 0.92),
+                y: cy + Math.sin(angle) * (orbRadius * 0.92),
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 0,
+                maxLife: 0.5 + Math.random() * 0.5,
+                size: 1.3 + Math.random() * (1.6 + resNorm * 1.4),
+                color: useGold ? [255, 228, 148] : Math.random() > 0.3 ? [...this.accent] : [255, 252, 240]
+            });
+        }
+
+        // 5. Screen-wide luminous shockwave
+        if (this.resonance > 48 || stageBonus >= 4) {
+            this.shockwaves.push({
+                radius: orbRadius,
+                maxRadius: Math.hypot(this.width, this.height) * 0.65,
+                alpha: 0.08 + resNorm * 0.16,
+                color: [...this.accent]
+            });
+        }
+
+        // 6. Floating +N text
+        this.floaters.push({
+            x: x + (Math.random() * 34 - 17),
+            y: y - 16,
+            vy: -48 - resNorm * 26,
+            text: `+${gain}`,
+            life: 0,
+            maxLife: 0.85,
+            size: multiplier >= 5 ? 19 : multiplier >= 2 ? 16 : 14,
+            gold: multiplier >= 5 || harmonicActive
+        });
+
+        // 7. Every 25th rhythmic tap triggers a breathtaking Harmonic Surge!
+        if (this.flowStreak > 0 && this.flowStreak % 25 === 0) {
+            this._triggerHarmonicSurge();
+        }
+
         this.scoreDisplay.classList.remove('score-bump');
-        void this.scoreDisplay.offsetWidth; // Trigger reflow
+        void this.scoreDisplay.offsetWidth;
         this.scoreDisplay.classList.add('score-bump');
+    }
 
-        // Micro-interaction: Shockwave on high resonance
-        if (this.resonance > 60) {
-            this.createShockwave();
+    _triggerHarmonicSurge() {
+        const bonus = Math.max(40, Math.round(40 + this.autoIncome * 4 + this.flowStreak * 2));
+        this.addEssence(bonus);
+        this.flash = 1;
+        this.audio.playSurge();
+
+        this.shockwaves.push({
+            radius: this.getOrbRadius(),
+            maxRadius: Math.hypot(this.width, this.height) * 0.85,
+            alpha: 0.34,
+            color: [255, 224, 152]
+        });
+
+        // Luminous energy filaments sweeping across the sky
+        this._spawnAwakeningFilaments(10, [255, 226, 156]);
+        // Gift a mini meteor shower!
+        this.spawnMeteorShower(3);
+
+        this.floaters.push({
+            x: this.width / 2,
+            y: this.height / 2 - this.getOrbRadius() - 22,
+            vy: -36,
+            text: `Harmonic Surge +${bonus}`,
+            life: 0,
+            maxLife: 1.5,
+            size: 18,
+            gold: true
+        });
+    }
+
+    _spawnAwakeningFilaments(count = 12, color = null) {
+        const cx = this.width / 2;
+        const cy = this.height / 2;
+        const reach = Math.hypot(this.width, this.height) * 0.62;
+        for (let i = 0; i < count; i++) {
+            const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.28;
+            const curve = (Math.random() - 0.5) * 180;
+            this.filaments.push({
+                x0: cx,
+                y0: cy,
+                cx: cx + Math.cos(angle) * reach * 0.45 - Math.sin(angle) * curve,
+                cy: cy + Math.sin(angle) * reach * 0.45 + Math.cos(angle) * curve,
+                x1: cx + Math.cos(angle) * reach,
+                y1: cy + Math.sin(angle) * reach,
+                life: 0,
+                maxLife: 1.15 + Math.random() * 0.45,
+                color: color ? [...color] : [...this.accent]
+            });
         }
     }
 
     addEssence(amount) {
         this.essence += amount;
         this.lifetimeEssence += amount;
-        this.updateDisplay();
         this.checkMilestones();
     }
 
     checkMilestones() {
-        this.milestones.forEach(m => {
+        for (const m of this.milestones) {
             if (!m.unlocked && this.lifetimeEssence >= m.threshold) {
                 m.unlocked = true;
                 this.autoIncome += m.income;
-                this.showToast(m.message);
                 this.updateStageName(m.name);
+                this.audio.playMilestone();
 
-                // Trigger immediate visual
-                if (m.id === 'aurora') this.activateAurora();
-                if (m.id === 'starfield') this.activateStars();
-                if (m.id === 'satellite') this.spawnSatellite();
+                // Cinematic awakening event: full flash, sweeping shockwave, arcing filaments!
+                this.flash = 1;
+                this.shockwaves.push({
+                    radius: this.getOrbRadius(),
+                    maxRadius: Math.hypot(this.width, this.height) * 0.85,
+                    alpha: 0.36,
+                    color: [...m.palette.accent]
+                });
+                this._spawnAwakeningFilaments(14, m.palette.accent);
+
+                if (m.id === 'firefly' && !this.autoNoticeShown) {
+                    this.autoNoticeShown = true;
+                    this.showToast(m.message, 8200);
+                } else {
+                    this.showToast(`${m.message} (+${m.income}/s)`, 6800);
+                }
+
+                // Rewarding bonus moments at key celestial unlocks
+                if (m.id === 'aurora') this.spawnComet();
+                if (m.id === 'starfield') this.spawnMeteorShower(4);
+                if (m.id === 'convergence') this.spawnMeteorShower(6);
+
+                this.saveProgress();
             }
-        });
+        }
     }
 
-    gameLoop() {
-        const now = Date.now();
-        const dt = (now - this.lastTime) / 1000;
+    /* ----------------------------------------------------------
+       Main Simulation Loop
+       ---------------------------------------------------------- */
 
-        if (dt >= 0.1) {
-            // Auto Income
+    loop(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+        this.lastFrameTime = now;
+        this.simTime += dt;
+
+        // Real elapsed time for passive accumulation
+        const wallNow = Date.now();
+        const wallDt = (wallNow - this.lastTickTime) / 1000;
+        if (wallDt >= 0.08) {
             if (this.autoIncome > 0) {
-                this.addEssence(this.autoIncome * dt);
+                this.addEssence(this.autoIncome * wallDt);
             }
-
-            // Resonance Decay
-            if (this.resonance > 0) {
-                this.resonance = Math.max(0, this.resonance - (8 * dt));
-                this.updateAtmosphere();
-            }
-
-            this.lastTime = now;
+            this.lastTickTime = wallNow;
+            this.updateDisplay();
+            this.updateProgressBar();
         }
-        requestAnimationFrame(() => this.gameLoop());
-    }
 
-    updateAtmosphere() {
-        if (this.resonance > 90) {
-            this.orb.style.boxShadow = `0 0 100px var(--orb-aura), inset 0 0 30px #fff`;
-            document.body.style.background = `radial-gradient(circle at center, #2e1a47, #050511)`;
-        } else if (this.resonance > 50) {
-            this.orb.style.boxShadow = `0 0 70px var(--orb-aura)`;
-            document.body.style.background = `radial-gradient(circle at center, #1a0b2e, #050511)`;
+        // Decay CPS & reset flow streak gracefully after pausing
+        while (this.clickTimestamps.length && now - this.clickTimestamps[0] > 2000) {
+            this.clickTimestamps.shift();
+        }
+        this.cps = this.clickTimestamps.length / 2;
+        if (this.flowStreak > 0 && now - this.lastTapWallTime > 1550) {
+            this.flowStreak = 0;
+        }
+        this.flowPulse = Math.max(0, this.flowPulse - dt * 2.2);
+
+        // Smooth resonance decay
+        const decayRate = this.resonance > 70 ? 10.5 : this.resonance > 30 ? 8 : 5.5;
+        this.resonance = Math.max(0, this.resonance - decayRate * dt);
+        this.displayResonance = lerp(this.displayResonance, this.resonance, Math.min(1, dt * 6));
+        const resNorm = this.displayResonance / 100;
+
+        this.flash = Math.max(0, this.flash - dt * 3.0);
+        this.lightningFlash = Math.max(0, this.lightningFlash - dt * 2.1);
+
+        // Smooth cohesive lighting interpolation
+        const targetPal = this.getCurrentPalette();
+        const resLift = resNorm * 32;
+        const glowBoost = this.flash * 54 + this.lightningFlash * 72;
+        const tCenter = [
+            Math.min(255, targetPal.center[0] + resLift * 0.75 + glowBoost * 0.7),
+            Math.min(255, targetPal.center[1] + resLift * 0.6 + glowBoost * 0.72),
+            Math.min(255, targetPal.center[2] + resLift * 1.15 + glowBoost)
+        ];
+        const tEdge = [
+            Math.min(255, targetPal.edge[0] + resLift * 0.16 + this.flash * 14 + this.lightningFlash * 36),
+            Math.min(255, targetPal.edge[1] + resLift * 0.16 + this.flash * 14 + this.lightningFlash * 42),
+            Math.min(255, targetPal.edge[2] + resLift * 0.28 + this.flash * 20 + this.lightningFlash * 60)
+        ];
+        const tAccent = resNorm > 0.72
+            ? lerpColor(targetPal.accent, [255, 224, 168], (resNorm - 0.72) * 2.1)
+            : targetPal.accent;
+
+        const colorRate = Math.min(1, dt * 2.2);
+        this.bgCenter = lerpColor(this.bgCenter, tCenter, colorRate);
+        this.bgEdge = lerpColor(this.bgEdge, tEdge, colorRate);
+        this.accent = lerpColor(this.accent, tAccent, colorRate);
+
+        const r = this.accent[0] | 0;
+        const g = this.accent[1] | 0;
+        const b = this.accent[2] | 0;
+        const accentKey = `${r},${g},${b}`;
+        if (accentKey !== this.lastAccentKey) {
+            this.lastAccentKey = accentKey;
+            document.documentElement.style.setProperty('--accent-rgb', accentKey);
+        }
+        document.documentElement.style.setProperty('--flash', (this.flash * 0.62).toFixed(3));
+        this.orbHalo.style.opacity = (0.58 + resNorm * 0.4 + this.flash * 0.35).toFixed(3);
+
+        // Smooth internal glass light source parallax (orb button stays completely stationary)
+        const targetLX = 34 + (this.pointer.active ? this.pointer.nx * 19 : Math.sin(this.simTime * 0.35) * 5);
+        const targetLY = 30 + (this.pointer.active ? this.pointer.ny * 19 : Math.cos(this.simTime * 0.28) * 4);
+        this.lightX = lerp(this.lightX, targetLX, Math.min(1, dt * 7));
+        this.lightY = lerp(this.lightY, targetLY, Math.min(1, dt * 7));
+        this.orb.style.background =
+            `radial-gradient(circle at ${this.lightX.toFixed(1)}% ${this.lightY.toFixed(1)}%, ` +
+            `rgba(255,255,255,0.98) 0%, rgba(236,228,255,0.92) 24%, ` +
+            `rgba(${r},${g},${b},0.9) 62%, rgba(${(r * 0.22) | 0},${(g * 0.14) | 0},${(b * 0.48) | 0},0.95) 100%)`;
+
+        // Ramp stage visual alphas gracefully
+        this.horizonAlpha = lerp(this.horizonAlpha, this.isUnlocked('horizon') ? 1 : 0, Math.min(1, dt * 0.55));
+        this.auroraAlpha = lerp(this.auroraAlpha, this.isUnlocked('aurora') ? 1 : 0, Math.min(1, dt * 0.55));
+        this.starAlpha = lerp(this.starAlpha, this.isUnlocked('starfield') ? 1 : 0, Math.min(1, dt * 0.5));
+        this.nebulaAlpha = lerp(this.nebulaAlpha, this.isUnlocked('nebula') ? 1 : 0, Math.min(1, dt * 0.42));
+        this.cymaticsAlpha = lerp(this.cymaticsAlpha, this.isUnlocked('cymatics') ? 1 : 0, Math.min(1, dt * 0.5));
+        this.singularityAlpha = lerp(this.singularityAlpha, this.isUnlocked('singularity') ? 1 : 0, Math.min(1, dt * 0.45));
+        this.convergenceAlpha = lerp(this.convergenceAlpha, this.isUnlocked('convergence') ? 1 : 0, Math.min(1, dt * 0.4));
+
+        // Dynamic drizzle -> rain -> cozy storm scaling smoothly with resonance & click speed
+        if (this.isUnlocked('rain')) {
+            const targetRain = clamp(0.15 + resNorm * 0.72 + Math.min(0.28, this.cps * 0.045), 0.15, 1.0);
+            const rate = targetRain > this.rainIntensity ? 1.45 : 0.42;
+            this.rainIntensity = lerp(this.rainIntensity, targetRain, Math.min(1, dt * rate));
+
+            // Rare cozy distant sheet-lightning glow when storm peaks
+            if (this.rainIntensity > 0.72 && this.simTime - this.lastThunderCheck > 9 && Math.random() < dt * 0.25) {
+                this.lastThunderCheck = this.simTime;
+                this.lightningFlash = 0.68;
+                this.audio.playDistantThunder();
+            }
         } else {
-            this.orb.style.boxShadow = '';
-            document.body.style.background = '';
+            this.rainIntensity = 0;
+        }
+
+        this.audio.updateAmbience(
+            this.rainIntensity,
+            this.getUnlockedCount() / this.milestones.length,
+            resNorm
+        );
+
+        this._updateEntities(dt, resNorm);
+        this._render(resNorm);
+
+        requestAnimationFrame((t) => this.loop(t));
+    }
+
+    /* ----------------------------------------------------------
+       Procedural World Generators
+       ---------------------------------------------------------- */
+
+    _seedStars() {
+        const count = Math.min(185, Math.floor((this.width * this.height) / 8500));
+        this.stars = [];
+        for (let i = 0; i < count; i++) {
+            this.stars.push({
+                x: Math.random() * this.width,
+                y: Math.random() * this.getHorizonY() * 0.98,
+                r: 0.6 + Math.random() * 1.5,
+                phase: Math.random() * Math.PI * 2,
+                speed: 0.65 + Math.random() * 1.85,
+                tint: Math.random() > 0.72 ? [190, 224, 255] : Math.random() > 0.85 ? [255, 228, 190] : [255, 255, 255]
+            });
         }
     }
 
-    activateAurora() {
-        if (this.auroraContainer) this.auroraContainer.style.opacity = 0.6;
-    }
-
-    activateStars() {
-        if (this.starContainer) {
-            this.starContainer.style.opacity = 1;
-            if (this.starContainer.children.length === 0) {
-                for (let i = 0; i < 100; i++) {
-                    const star = document.createElement('div');
-                    star.className = 'star';
-                    star.style.left = Math.random() * 100 + '%';
-                    star.style.top = Math.random() * 100 + '%';
-                    star.style.animationDelay = Math.random() * 4 + 's';
-                    this.starContainer.appendChild(star);
-                }
-            }
+    _seedNebula() {
+        this.nebulaClouds = [];
+        for (let i = 0; i < 6; i++) {
+            this.nebulaClouds.push({
+                x: Math.random() * this.width,
+                y: Math.random() * this.getHorizonY(),
+                radius: Math.max(this.width, this.height) * (0.22 + Math.random() * 0.18),
+                vx: (Math.random() - 0.5) * 6,
+                vy: (Math.random() - 0.5) * 3.5,
+                hueShift: i * 0.65,
+                phase: Math.random() * Math.PI * 2
+            });
         }
     }
 
-    spawnSatellite() {
-        if (document.querySelector('.satellite-container')) return;
-        const container = document.createElement('div');
-        container.className = 'satellite-container';
-        const sat = document.createElement('div');
-        sat.className = 'satellite';
-        container.appendChild(sat);
-        this.gameContainer.appendChild(container); // Center it in the display
-    }
-
-    activateSingularity() {
-        // Reserved for future expansion
-    }
-
-    visualLoop() {
-        setInterval(() => {
-            const fireflyUnlocked = this.milestones.find(m => m.id === 'firefly').unlocked;
-            if (fireflyUnlocked && Math.random() > 0.6) {
-                this.spawnFirefly();
+    _seedMountains() {
+        // Two serene distant ridge silhouettes sitting cleanly along the horizon water line
+        this.mountains = [0, 1].map((layer) => {
+            const pts = [];
+            const steps = 36;
+            const maxH = layer === 0 ? this.height * 0.13 : this.height * 0.085;
+            const seed = layer === 0 ? 1.3 : 4.1;
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const edgeFade = Math.sin(t * Math.PI); // Gently lower near edges, atmospheric valley center
+                const valley = 0.58 + 0.42 * Math.pow(Math.abs(t - 0.5) * 2, 1.35);
+                const ridge =
+                    0.5 +
+                    0.28 * Math.sin(t * 7.2 + seed) +
+                    0.16 * Math.sin(t * 15.6 + seed * 2.1) +
+                    0.08 * Math.cos(t * 27.4 - seed);
+                pts.push({ x: t * this.width, h: maxH * ridge * valley * (0.35 + 0.65 * edgeFade) });
             }
-
-            const rainUnlocked = this.milestones.find(m => m.id === 'rain').unlocked;
-            if (rainUnlocked) {
-                // Adjust rain frequency based on resonance
-                const threshold = this.resonance > 70 ? 0.8 : 0.3;
-                if (Math.random() < threshold) {
-                    this.spawnRainDrop();
-                }
-            }
-
-            // Ensure persistent milestones persist across loads
-            const auroraUnlocked = this.milestones.find(m => m.id === 'aurora').unlocked;
-            if (auroraUnlocked && this.auroraContainer && this.auroraContainer.style.opacity === '0') this.activateAurora();
-
-            const starsUnlocked = this.milestones.find(m => m.id === 'starfield').unlocked;
-            if (starsUnlocked && this.starContainer && this.starContainer.children.length === 0) this.activateStars();
-
-            const satelliteUnlocked = this.milestones.find(m => m.id === 'satellite').unlocked;
-            if (satelliteUnlocked && !document.querySelector('.satellite-container')) this.spawnSatellite();
-
-        }, 500); // Faster interval for dynamic rain
+            return { layer, pts };
+        });
     }
 
-    // --- Visuals ---
-
-    createRipple(x, y) {
-        const ripple = document.createElement('div');
-        ripple.className = 'ripple';
-        ripple.style.left = `${x}px`;
-        ripple.style.top = `${y}px`;
-        this.gameContainer.appendChild(ripple);
-        setTimeout(() => ripple.remove(), 600);
+    _spawnFirefly() {
+        const angle = Math.random() * Math.PI * 2;
+        this.fireflies.push({
+            x: Math.random() * this.width,
+            y: Math.random() * (this.horizonAlpha > 0.2 ? this.getHorizonY() * 0.96 : this.height),
+            vx: Math.cos(angle) * 14,
+            vy: Math.sin(angle) * 14,
+            angle,
+            wanderPhase: Math.random() * Math.PI * 2,
+            life: 0,
+            maxLife: 7.5 + Math.random() * 8,
+            size: 1.8 + Math.random() * 1.9,
+            warm: Math.random() > 0.32,
+            syncGlow: 0,
+            trail: []
+        });
     }
 
-    createShockwave() {
-        const wave = document.createElement('div');
-        wave.className = 'shockwave';
-        this.gameContainer.appendChild(wave);
-        setTimeout(() => wave.remove(), 500);
+    spawnComet(override = {}) {
+        const leftToRight = override.leftToRight ?? (Math.random() > 0.35);
+        const speed = override.speed ?? (290 + Math.random() * 140);
+        const angleDeg = override.angleDeg ?? (leftToRight ? 22 + Math.random() * 24 : 134 + Math.random() * 24);
+        const angle = (angleDeg * Math.PI) / 180;
+        const vx = Math.cos(angle) * speed;
+        const vy = Math.sin(angle) * speed;
+
+        const startX = override.startX ?? (leftToRight
+            ? -80 + Math.random() * (this.width * 0.5)
+            : this.width * 0.5 + Math.random() * (this.width * 0.5) + 80);
+        const startY = override.startY ?? (-60 + Math.random() * (this.height * 0.22));
+
+        this.comets.push({
+            x: startX,
+            y: startY,
+            vx,
+            vy,
+            dirX: Math.cos(angle),
+            dirY: Math.sin(angle),
+            length: 120 + Math.random() * 85,
+            life: 0,
+            maxLife: 6.5,
+            prismatic: Boolean(override.prismatic)
+        });
     }
 
-    createFloatingText(x, y, text) {
-        const floater = document.createElement('div');
-        floater.className = 'floater';
-        floater.textContent = text;
-        const rx = x + (Math.random() * 40 - 20);
-        const ry = y - 20;
-        floater.style.left = `${rx}px`;
-        floater.style.top = `${ry}px`;
-        this.gameContainer.appendChild(floater);
-        setTimeout(() => floater.remove(), 1000);
+    spawnMeteorShower(count = 4) {
+        const leftToRight = Math.random() > 0.5;
+        const baseAngle = leftToRight ? 28 : 152;
+        for (let i = 0; i < count; i++) {
+            setTimeout(() => {
+                this.spawnComet({
+                    leftToRight,
+                    angleDeg: baseAngle + (Math.random() - 0.5) * 6,
+                    speed: 330 + Math.random() * 110,
+                    prismatic: true
+                });
+            }, i * 320);
+        }
     }
 
-    spawnFirefly() {
-        const fly = document.createElement('div');
-        fly.className = 'firefly';
-        const startX = Math.random() * window.innerWidth;
-        const startY = Math.random() * window.innerHeight;
-        const dx = (Math.random() * 200 - 100) + 'px';
-        const dy = (Math.random() * 200 - 100) + 'px';
-        fly.style.left = startX + 'px';
-        fly.style.top = startY + 'px';
-        fly.style.setProperty('--dx', dx);
-        fly.style.setProperty('--dy', dy);
-        document.getElementById('particle-layer').appendChild(fly);
-        setTimeout(() => fly.remove(), 8000);
+    _findCometAt(x, y) {
+        for (let i = this.comets.length - 1; i >= 0; i--) {
+            const c = this.comets[i];
+            if ((x - c.x) ** 2 + (y - c.y) ** 2 <= 46 * 46) return i;
+            const midX = c.x - c.dirX * 38;
+            const midY = c.y - c.dirY * 38;
+            if ((x - midX) ** 2 + (y - midY) ** 2 <= 36 * 36) return i;
+        }
+        return -1;
     }
 
-    spawnComet() {
-        const comet = document.createElement('div');
-        comet.className = 'comet';
+    _catchComet(index, x, y) {
+        const c = this.comets[index];
+        this.comets.splice(index, 1);
 
-        comet.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.addEssence(50);
-            this.createFloatingText(e.clientX, e.clientY, "+50 STARDUST!");
-            this.createShockwave();
-            comet.remove();
+        const bonus = Math.max(55, Math.round(55 + this.autoIncome * 6.5));
+        this.addEssence(bonus);
+        this.resonance = Math.min(100, this.resonance + 28);
+        this.flash = Math.min(1, this.flash + 0.72);
+        this.audio.playCometCatch();
+
+        this.shockwaves.push({
+            radius: 22,
+            maxRadius: Math.hypot(this.width, this.height) * 0.52,
+            alpha: 0.24,
+            color: [255, 224, 138]
         });
 
-        this.gameContainer.appendChild(comet);
-        setTimeout(() => comet.remove(), 4000);
+        // Golden shatter sparks
+        for (let i = 0; i < 20; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const spd = 65 + Math.random() * 210;
+            this.sparks.push({
+                x: c.x,
+                y: c.y,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                life: 0,
+                maxLife: 0.55 + Math.random() * 0.45,
+                size: 1.5 + Math.random() * 2.2,
+                color: Math.random() > 0.3 ? [255, 224, 135] : [255, 255, 255]
+            });
+        }
+
+        // Homing stardust orbs curving gracefully INTO the central orb!
+        for (let i = 0; i < 7; i++) {
+            const a = Math.random() * Math.PI * 2;
+            this.homingOrbs.push({
+                x: c.x,
+                y: c.y,
+                vx: Math.cos(a) * (120 + Math.random() * 110),
+                vy: Math.sin(a) * (120 + Math.random() * 110),
+                trail: [],
+                color: i % 2 === 0 ? [255, 228, 148] : [...this.accent]
+            });
+        }
+
+        this.floaters.push({
+            x,
+            y: y - 14,
+            vy: -54,
+            text: `+${bonus} Stardust`,
+            life: 0,
+            maxLife: 1.4,
+            size: 19,
+            gold: true
+        });
     }
 
-    spawnRainDrop() {
-        const drop = document.createElement('div');
-        drop.className = 'rain-drop';
-        drop.style.left = Math.random() * 100 + 'vw';
-        drop.style.animationDuration = (0.5 + Math.random() * 0.5) + 's';
-        document.getElementById('ambient-layer').appendChild(drop);
-        setTimeout(() => drop.remove(), 1000);
+    /* ----------------------------------------------------------
+       Entity Physics Updates
+       ---------------------------------------------------------- */
+
+    _updateEntities(dt, resNorm) {
+        const horizonY = this.getHorizonY();
+        const cx = this.width / 2;
+        const cy = this.height / 2;
+
+        // 1. Fireflies (smooth curved drift, ember trails, sympathetic glow)
+        if (this.isUnlocked('firefly')) {
+            const desired = Math.min(30, 12 + Math.floor(this.getUnlockedCount() * 2 + resNorm * 6));
+            if (this.fireflies.length < desired && Math.random() < dt * 2.6) {
+                this._spawnFirefly();
+            }
+        }
+        for (let i = this.fireflies.length - 1; i >= 0; i--) {
+            const f = this.fireflies[i];
+            f.life += dt;
+            if (f.life >= f.maxLife) {
+                this.fireflies.splice(i, 1);
+                continue;
+            }
+            f.syncGlow = Math.max(0, f.syncGlow - dt * 1.4);
+            f.wanderPhase += dt * 1.35;
+            f.angle += Math.sin(f.wanderPhase) * dt * 1.4;
+            const speed = 13 + resNorm * 14 + f.syncGlow * 12;
+            f.vx = lerp(f.vx, Math.cos(f.angle) * speed, dt * 2.2);
+            f.vy = lerp(f.vy, Math.sin(f.angle) * speed, dt * 2.2);
+
+            if (this.pointer.active) {
+                const dx = f.x - this.pointer.x;
+                const dy = f.y - this.pointer.y;
+                const d2 = dx * dx + dy * dy;
+                if (d2 > 4 && d2 < 125 * 125) {
+                    const d = Math.sqrt(d2);
+                    const push = (1 - d / 125) * 34;
+                    f.vx += (dx / d) * push * dt;
+                    f.vy += (dy / d) * push * dt;
+                }
+            }
+
+            f.x += f.vx * dt;
+            f.y += f.vy * dt;
+
+            // Keep soft drifting wake
+            if (Math.random() < dt * 16) {
+                f.trail.push({ x: f.x, y: f.y });
+                if (f.trail.length > 7) f.trail.shift();
+            }
+
+            if (f.x < -40) { f.x = this.width + 30; f.trail = []; }
+            if (f.x > this.width + 40) { f.x = -30; f.trail = []; }
+            if (f.y < -40) { f.y = horizonY - 10; f.trail = []; }
+            if (this.horizonAlpha > 0.25 && f.y > horizonY - 6) {
+                f.vy -= 42 * dt;
+            } else if (f.y > this.height + 40) {
+                f.y = -30;
+                f.trail = [];
+            }
+        }
+
+        // 2. Dynamic Drizzle -> Rain -> Cozy Storm landing accurately on the horizon water!
+        if (this.rainIntensity > 0.01) {
+            const dropsPerSec = 5 + this.rainIntensity * 76;
+            let toSpawn = dropsPerSec * dt;
+            while (toSpawn > 1 || (toSpawn > 0 && Math.random() < toSpawn)) {
+                toSpawn -= 1;
+                if (this.rainDrops.length < 190) {
+                    const depth = 0.45 + Math.random() * 0.78;
+                    const speed = (340 + this.rainIntensity * 460) * depth;
+                    const angle = (79 - this.rainIntensity * 9) * (Math.PI / 180);
+                    const golden = this.isUnlocked('convergence') && Math.random() < 0.22;
+                    this.rainDrops.push({
+                        x: Math.random() * (this.width + 220) - 80,
+                        y: -60 - Math.random() * 80,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        length: (18 + this.rainIntensity * 36) * depth,
+                        alpha: (0.14 + this.rainIntensity * 0.34) * depth,
+                        depth,
+                        golden,
+                        impactY: this.horizonAlpha > 0.1
+                            ? horizonY + Math.pow(Math.random(), 1.3) * (this.height - horizonY)
+                            : this.height + 30
+                    });
+                }
+            }
+        }
+        for (let i = this.rainDrops.length - 1; i >= 0; i--) {
+            const d = this.rainDrops[i];
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+            if (d.y >= d.impactY) {
+                if (this.horizonAlpha > 0.15 && this.waterRipples.length < 40 && Math.random() < 0.28 + this.rainIntensity * 0.36) {
+                    const depthFactor = clamp((d.impactY - horizonY) / Math.max(1, this.height - horizonY), 0, 1);
+                    this.waterRipples.push({
+                        x: clamp(d.x, 12, this.width - 12),
+                        y: d.impactY,
+                        rx: 2,
+                        maxRx: (10 + depthFactor * 26) * (0.85 + this.rainIntensity * 0.45),
+                        life: 0,
+                        maxLife: 0.72 + Math.random() * 0.4,
+                        alpha: (0.18 + this.rainIntensity * 0.24) * (0.55 + depthFactor * 0.45),
+                        golden: d.golden
+                    });
+                    // Tiny splash crown mist on near raindrops
+                    if (depthFactor > 0.25 && this.splashMist.length < 50 && Math.random() < 0.45) {
+                        for (let s = 0; s < 2; s++) {
+                            this.splashMist.push({
+                                x: d.x,
+                                y: d.impactY,
+                                vx: (Math.random() - 0.5) * 44,
+                                vy: -(28 + Math.random() * 44) * (0.6 + this.rainIntensity * 0.5),
+                                life: 0,
+                                maxLife: 0.32 + Math.random() * 0.2
+                            });
+                        }
+                    }
+                }
+                this.rainDrops.splice(i, 1);
+            }
+        }
+        for (let i = this.waterRipples.length - 1; i >= 0; i--) {
+            const wr = this.waterRipples[i];
+            wr.life += dt;
+            wr.rx = lerp(2, wr.maxRx, wr.life / wr.maxLife);
+            if (wr.life >= wr.maxLife) this.waterRipples.splice(i, 1);
+        }
+        for (let i = this.splashMist.length - 1; i >= 0; i--) {
+            const sm = this.splashMist[i];
+            sm.life += dt;
+            sm.vy += 170 * dt;
+            sm.x += sm.vx * dt;
+            sm.y += sm.vy * dt;
+            if (sm.life >= sm.maxLife) this.splashMist.splice(i, 1);
+        }
+
+        // 3. Orbiting moons
+        if (this.isUnlocked('satellite')) {
+            const orbSpeed = 0.44 + resNorm * 0.34;
+            this.moonAngles[0] += orbSpeed * dt;
+            this.moonAngles[1] -= orbSpeed * 0.68 * dt;
+        }
+
+        // 4. Nebula drift
+        for (const n of this.nebulaClouds) {
+            n.x += n.vx * dt;
+            n.y += n.vy * dt;
+            if (n.x < -n.radius) n.x = this.width + n.radius;
+            if (n.x > this.width + n.radius) n.x = -n.radius;
+            if (n.y < -n.radius) n.y = horizonY + n.radius * 0.5;
+            if (n.y > horizonY + n.radius * 0.5) n.y = -n.radius;
+        }
+
+        // 5. Singularity gentle harmonic pulse
+        if (this.isUnlocked('singularity')) {
+            this.harmonicPulseTimer += dt;
+            const interval = this.isUnlocked('convergence') ? 2.6 : 4.2;
+            if (this.harmonicPulseTimer >= interval) {
+                this.harmonicPulseTimer = 0;
+                this.cymaticWaves.push({
+                    radius: this.getOrbRadius() * 1.05,
+                    speed: 62,
+                    maxRadius: Math.hypot(this.width, this.height) * 0.42,
+                    petals: this.isUnlocked('convergence') ? 12 : 6,
+                    amp: 6,
+                    phase: this.simTime * 0.5,
+                    spin: 0.25,
+                    alpha: 0.24,
+                    color: [...this.accent],
+                    prism: true
+                });
+            }
+        }
+
+        // 6. Comets & rare meteor showers
+        this.nextCometTimer -= dt;
+        if (this.nextCometTimer <= 0 && this.comets.length < 3) {
+            this.spawnComet();
+            this.nextCometTimer = 22 + Math.random() * 18;
+        }
+        if (this.isUnlocked('starfield')) {
+            this.nextShowerTimer -= dt;
+            if (this.nextShowerTimer <= 0) {
+                this.spawnMeteorShower(4 + Math.floor(Math.random() * 2));
+                this.nextShowerTimer = 65 + Math.random() * 40;
+            }
+        }
+        for (let i = this.comets.length - 1; i >= 0; i--) {
+            const c = this.comets[i];
+            c.life += dt;
+            c.x += c.vx * dt;
+            c.y += c.vy * dt;
+            if (Math.random() < dt * 28) {
+                this.sparks.push({
+                    x: c.x - c.dirX * (4 + Math.random() * 26),
+                    y: c.y - c.dirY * (4 + Math.random() * 26),
+                    vx: (Math.random() - 0.5) * 18,
+                    vy: (Math.random() - 0.5) * 18,
+                    life: 0,
+                    maxLife: 0.52 + Math.random() * 0.4,
+                    size: 1 + Math.random() * 1.5,
+                    color: c.prismatic && Math.random() > 0.5 ? [...this.accent] : [255, 228, 160]
+                });
+            }
+            if (c.life >= c.maxLife || c.x < -240 || c.x > this.width + 240 || c.y > this.height + 240) {
+                this.comets.splice(i, 1);
+            }
+        }
+
+        // 7. Homing stardust orbs curving gracefully into the core
+        for (let i = this.homingOrbs.length - 1; i >= 0; i--) {
+            const h = this.homingOrbs[i];
+            const dx = cx - h.x;
+            const dy = cy - h.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 28) {
+                this.flash = Math.min(1, this.flash + 0.14);
+                this.homingOrbs.splice(i, 1);
+                continue;
+            }
+            const pull = 780;
+            h.vx += (dx / dist) * pull * dt;
+            h.vy += (dy / dist) * pull * dt;
+            h.vx *= 0.94;
+            h.vy *= 0.94;
+            h.x += h.vx * dt;
+            h.y += h.vy * dt;
+            h.trail.push({ x: h.x, y: h.y });
+            if (h.trail.length > 10) h.trail.shift();
+        }
+
+        // 8. Cymatic waves, ripples, shockwaves, filaments, sparks, ribbon, floaters
+        for (let i = this.cymaticWaves.length - 1; i >= 0; i--) {
+            const w = this.cymaticWaves[i];
+            w.radius += w.speed * dt;
+            w.phase += w.spin * dt;
+            if (w.radius >= w.maxRadius) this.cymaticWaves.splice(i, 1);
+        }
+        for (let i = this.ripples.length - 1; i >= 0; i--) {
+            const r = this.ripples[i];
+            r.radius += r.speed * dt;
+            if (r.radius >= r.maxRadius) this.ripples.splice(i, 1);
+        }
+        for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+            const s = this.shockwaves[i];
+            s.radius += s.maxRadius * 2.05 * dt;
+            if (s.radius >= s.maxRadius) this.shockwaves.splice(i, 1);
+        }
+        for (let i = this.filaments.length - 1; i >= 0; i--) {
+            const fl = this.filaments[i];
+            fl.life += dt;
+            if (fl.life >= fl.maxLife) this.filaments.splice(i, 1);
+        }
+        for (let i = this.sparks.length - 1; i >= 0; i--) {
+            const sp = this.sparks[i];
+            sp.life += dt;
+            sp.vx *= 0.955;
+            sp.vy *= 0.955;
+            sp.x += sp.vx * dt;
+            sp.y += sp.vy * dt;
+            if (sp.life >= sp.maxLife) this.sparks.splice(i, 1);
+        }
+        for (let i = this.ribbon.length - 1; i >= 0; i--) {
+            this.ribbon[i].life += dt;
+            if (this.ribbon[i].life >= this.ribbon[i].maxLife) this.ribbon.splice(i, 1);
+        }
+        for (let i = this.floaters.length - 1; i >= 0; i--) {
+            const fl = this.floaters[i];
+            fl.life += dt;
+            fl.y += fl.vy * dt;
+            fl.vy *= 0.95;
+            if (fl.life >= fl.maxLife) this.floaters.splice(i, 1);
+        }
     }
 
-    // --- UI ---
+    /* ----------------------------------------------------------
+       High-DPI Generative Renderer
+       ---------------------------------------------------------- */
+
+    _render(resNorm) {
+        const ctx = this.ctx;
+        const w = this.width;
+        const h = this.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const orbRadius = this.getOrbRadius();
+        const horizonY = this.getHorizonY();
+
+        // 1. Cohesive sky gradient
+        const bgGrad = ctx.createRadialGradient(cx, cy, orbRadius * 0.4, cx, cy, Math.max(w, h) * 0.8);
+        bgGrad.addColorStop(0, rgbStr(this.bgCenter));
+        bgGrad.addColorStop(1, rgbStr(this.bgEdge));
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // 2. Volumetric Nebula Clouds
+        if (this.nebulaAlpha > 0.01) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            for (const n of this.nebulaClouds) {
+                const grad = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.radius);
+                const pulse = 0.78 + 0.22 * Math.sin(this.simTime * 0.35 + n.phase);
+                const c = lerpColor(this.accent, [112, 86, 232], (Math.sin(n.hueShift + this.simTime * 0.1) + 1) * 0.5);
+                grad.addColorStop(0, rgbStr(c, 0.14 * this.nebulaAlpha * pulse * (1 + resNorm * 0.4)));
+                grad.addColorStop(0.55, rgbStr(c, 0.045 * this.nebulaAlpha));
+                grad.addColorStop(1, 'transparent');
+                ctx.fillStyle = grad;
+                ctx.fillRect(n.x - n.radius, n.y - n.radius, n.radius * 2, n.radius * 2);
+            }
+            ctx.restore();
+        }
+
+        // 3. Rotating Volumetric God-Rays from behind the static orb
+        const rayStrength = Math.max(resNorm * 0.65, this.nebulaAlpha * 0.42 + this.convergenceAlpha * 0.25);
+        if (rayStrength > 0.03) {
+            this._drawGodRays(ctx, cx, cy, rayStrength, resNorm);
+        }
+
+        // 4. Twinkling Starlight & Cursor Constellations
+        if (this.starAlpha > 0.01) {
+            this._drawStars(ctx, resNorm);
+        }
+
+        // 5. Flowing Aurora Borealis ribbons
+        if (this.auroraAlpha > 0.01) {
+            this._drawAurora(ctx, resNorm, horizonY);
+        }
+
+        // 6. Distant soft mountain silhouettes along the horizon (fades in smoothly with Aurora)
+        if (this.auroraAlpha > 0.01 || this.horizonAlpha > 0.2) {
+            const ridgeAlpha = Math.max(this.horizonAlpha * 0.35, this.auroraAlpha * 0.85);
+            this._drawMountains(ctx, horizonY, ridgeAlpha, resNorm);
+        }
+
+        // 7. Mirror-still reflective cosmic water horizon plane
+        if (this.horizonAlpha > 0.01) {
+            this._drawHorizonWater(ctx, w, h, cx, horizonY, resNorm);
+        }
+
+        // 8. Shockwaves
+        for (const s of this.shockwaves) {
+            const p = s.radius / s.maxRadius;
+            const alpha = s.alpha * (1 - p);
+            const g = ctx.createRadialGradient(cx, cy, Math.max(0, s.radius - 50), cx, cy, s.radius + 14);
+            g.addColorStop(0, 'transparent');
+            g.addColorStop(0.65, rgbStr(s.color || this.accent, alpha));
+            g.addColorStop(1, 'transparent');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cx, cy, s.radius + 14, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 9. Awakening Energy Filaments
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        for (const fl of this.filaments) {
+            const p = fl.life / fl.maxLife;
+            const head = Math.min(1, p * 1.45);
+            const alpha = Math.pow(1 - p, 1.2) * 0.65;
+            ctx.strokeStyle = rgbStr(fl.color, alpha);
+            ctx.lineWidth = 2.2 * (1 - p * 0.65);
+            ctx.beginPath();
+            const steps = 16;
+            for (let i = 0; i <= steps; i++) {
+                const t = (i / steps) * head;
+                const it = 1 - t;
+                const px = it * it * fl.x0 + 2 * it * t * fl.cx + t * t * fl.x1;
+                const py = it * it * fl.y0 + 2 * it * t * fl.cy + t * t * fl.y1;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // 10. Horizon water splash ripples & mist crown droplets
+        for (const wr of this.waterRipples) {
+            const p = wr.life / wr.maxLife;
+            const col = wr.golden ? [255, 226, 152] : [188, 226, 255];
+            ctx.strokeStyle = rgbStr(col, wr.alpha * (1 - p) * this.horizonAlpha);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.ellipse(wr.x, wr.y, wr.rx, wr.rx * 0.25, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.fillStyle = rgbStr([210, 236, 255], 0.55 * this.horizonAlpha);
+        for (const sm of this.splashMist) {
+            const a = 1 - sm.life / sm.maxLife;
+            ctx.globalAlpha = a * 0.6;
+            ctx.beginPath();
+            ctx.arc(sm.x, sm.y, 1.2 * a, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // 11. Dynamic Drizzle / Rain streaks
+        if (this.rainDrops.length > 0) {
+            ctx.save();
+            ctx.lineCap = 'round';
+            for (const d of this.rainDrops) {
+                const len = Math.hypot(d.vx, d.vy);
+                const ux = d.vx / len;
+                const uy = d.vy / len;
+                const x2 = d.x - ux * d.length;
+                const y2 = d.y - uy * d.length;
+                const rg = ctx.createLinearGradient(d.x, d.y, x2, y2);
+                const c = d.golden ? [255, 228, 152] : [196, 230, 255];
+                rg.addColorStop(0, rgbStr(c, d.alpha));
+                rg.addColorStop(1, 'transparent');
+                ctx.strokeStyle = rg;
+                ctx.lineWidth = d.depth > 0.9 ? 1.4 : 0.9;
+                ctx.beginPath();
+                ctx.moveTo(d.x, d.y);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 12. Back half of accretion rings & orbiting moons
+        if (this.singularityAlpha > 0.01) {
+            this._drawAccretionRing(ctx, cx, cy, orbRadius + 58, -0.26, this.singularityAlpha, false, resNorm);
+        }
+        if (this.convergenceAlpha > 0.01) {
+            this._drawAccretionRing(ctx, cx, cy, orbRadius + 84, 0.34, this.convergenceAlpha * 0.85, false, resNorm);
+        }
+        if (this.isUnlocked('satellite')) {
+            this._drawMoon(ctx, cx, cy, orbRadius, 0, false, resNorm);
+            if (this.isUnlocked('singularity')) {
+                this._drawMoon(ctx, cx, cy, orbRadius, 1, false, resNorm);
+            }
+        }
+
+        // 13. Sacred Geometry Cymatic Interference Waves
+        this._drawCymaticWaves(ctx, cx, cy, orbRadius);
+
+        // 14. Expanding orb click ripples
+        for (const r of this.ripples) {
+            const p = clamp((r.radius - orbRadius * 0.9) / Math.max(1, r.maxRadius - orbRadius * 0.9), 0, 1);
+            ctx.strokeStyle = rgbStr(r.color, r.alpha * (1 - p) * (1 - p));
+            ctx.lineWidth = r.width * (1 - p * 0.65);
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // 15. Subtle breathing harmonic tick ring + glowing Resonance Arc around the static orb
+        const breathe = 0.5 + 0.5 * Math.sin(this.simTime * Math.PI * 1.1);
+        ctx.strokeStyle = rgbStr(this.accent, 0.07 + breathe * 0.08 + this.flowPulse * 0.18);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, orbRadius + 10 + breathe * 4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (this.displayResonance > 1.5) {
+            const start = -Math.PI / 2;
+            const end = start + Math.PI * 2 * resNorm;
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = rgbStr(this.accent, 0.35 + resNorm * 0.6);
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(cx, cy, orbRadius + 11, start, end);
+            ctx.stroke();
+            // Tiny luminous glowing tip at the leading edge of the resonance arc
+            const tx = cx + Math.cos(end) * (orbRadius + 11);
+            const ty = cy + Math.sin(end) * (orbRadius + 11);
+            const tipG = ctx.createRadialGradient(tx, ty, 0, tx, ty, 9);
+            tipG.addColorStop(0, `rgba(255,255,255,${0.85 * Math.min(1, resNorm * 3)})`);
+            tipG.addColorStop(1, 'transparent');
+            ctx.fillStyle = tipG;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // 16. Front arc of accretion rings & orbiting moons
+        if (this.singularityAlpha > 0.01) {
+            this._drawAccretionRing(ctx, cx, cy, orbRadius + 58, -0.26, this.singularityAlpha, true, resNorm);
+        }
+        if (this.convergenceAlpha > 0.01) {
+            this._drawAccretionRing(ctx, cx, cy, orbRadius + 84, 0.34, this.convergenceAlpha * 0.85, true, resNorm);
+        }
+        if (this.isUnlocked('satellite')) {
+            this._drawMoon(ctx, cx, cy, orbRadius, 0, true, resNorm);
+            if (this.isUnlocked('singularity')) {
+                this._drawMoon(ctx, cx, cy, orbRadius, 1, true, resNorm);
+            }
+        }
+
+        // 17. Sympathetic Fireflies with ember wakes
+        if (this.fireflies.length > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            for (const f of this.fireflies) {
+                const env = Math.pow(Math.sin((f.life / f.maxLife) * Math.PI), 1.15);
+                const pulse = 0.66 + 0.34 * Math.sin(this.simTime * 2.6 + f.wanderPhase);
+                const a = Math.min(1, env * (pulse + f.syncGlow * 0.8));
+                const col = f.warm ? [255, 240, 148] : [182, 255, 202];
+
+                if (f.trail.length > 1) {
+                    for (let i = 1; i < f.trail.length; i++) {
+                        const ta = (i / f.trail.length) * a * 0.25;
+                        ctx.strokeStyle = rgbStr(col, ta);
+                        ctx.lineWidth = (i / f.trail.length) * f.size * 0.9;
+                        ctx.beginPath();
+                        ctx.moveTo(f.trail[i - 1].x, f.trail[i - 1].y);
+                        ctx.lineTo(f.trail[i].x, f.trail[i].y);
+                        ctx.stroke();
+                    }
+                }
+
+                const haloR = f.size * (6.2 + f.syncGlow * 5.2);
+                const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, haloR);
+                g.addColorStop(0, rgbStr(col, 0.95 * a));
+                g.addColorStop(0.28, rgbStr(col, 0.38 * a));
+                g.addColorStop(1, 'transparent');
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, haloR, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        // 18. Vector-locked Comets & Meteor Showers
+        for (const c of this.comets) {
+            const fadeIn = Math.min(1, c.life / 0.42);
+            const fadeOut = Math.min(1, (c.maxLife - c.life) / 0.65);
+            const a = fadeIn * fadeOut;
+            const tailX = c.x - c.dirX * c.length;
+            const tailY = c.y - c.dirY * c.length;
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const grad = ctx.createLinearGradient(c.x, c.y, tailX, tailY);
+            grad.addColorStop(0, `rgba(255,255,255,${0.98 * a})`);
+            grad.addColorStop(0.22, c.prismatic ? rgbStr(this.accent, 0.72 * a) : `rgba(255,222,135,${0.7 * a})`);
+            grad.addColorStop(1, 'transparent');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 2.8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(c.x, c.y);
+            ctx.lineTo(tailX, tailY);
+            ctx.stroke();
+
+            const hg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 20);
+            hg.addColorStop(0, `rgba(255,255,255,${a})`);
+            hg.addColorStop(0.35, `rgba(255,225,145,${0.65 * a})`);
+            hg.addColorStop(1, 'transparent');
+            ctx.fillStyle = hg;
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, 20, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // 19. Homing stardust orbs curving into the core
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const hObj of this.homingOrbs) {
+            if (hObj.trail.length > 1) {
+                for (let i = 1; i < hObj.trail.length; i++) {
+                    const ta = (i / hObj.trail.length) * 0.65;
+                    ctx.strokeStyle = rgbStr(hObj.color, ta);
+                    ctx.lineWidth = (i / hObj.trail.length) * 3.2;
+                    ctx.beginPath();
+                    ctx.moveTo(hObj.trail[i - 1].x, hObj.trail[i - 1].y);
+                    ctx.lineTo(hObj.trail[i].x, hObj.trail[i].y);
+                    ctx.stroke();
+                }
+            }
+            const g = ctx.createRadialGradient(hObj.x, hObj.y, 0, hObj.x, hObj.y, 10);
+            g.addColorStop(0, 'rgba(255,255,255,0.95)');
+            g.addColorStop(1, 'transparent');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(hObj.x, hObj.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // 20. Velocity-sensitive silk pointer ribbon
+        if (this.ribbon.length > 2) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.lineCap = 'round';
+            for (let i = 1; i < this.ribbon.length; i++) {
+                const p0 = this.ribbon[i - 1];
+                const p1 = this.ribbon[i];
+                const a = (1 - p1.life / p1.maxLife) * (i / this.ribbon.length) * (0.4 + resNorm * 0.35);
+                ctx.strokeStyle = rgbStr(this.accent, a);
+                ctx.lineWidth = (i / this.ribbon.length) * (2.6 + resNorm * 1.4);
+                ctx.beginPath();
+                ctx.moveTo(p0.x, p0.y);
+                ctx.lineTo(p1.x, p1.y);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 21. Click sparks
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const sp of this.sparks) {
+            const a = 1 - sp.life / sp.maxLife;
+            ctx.fillStyle = rgbStr(sp.color, a * 0.92);
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, sp.size * (0.4 + 0.6 * a), 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // 22. Floating +N text
+        for (const fl of this.floaters) {
+            const p = fl.life / fl.maxLife;
+            const a = Math.pow(1 - p, 1.3);
+            ctx.save();
+            ctx.font = `${fl.gold ? 500 : 300} ${fl.size}px Inter, -apple-system, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = fl.gold
+                ? `rgba(255, 232, 168, ${a})`
+                : `rgba(248, 249, 255, ${a * 0.92})`;
+            ctx.fillText(fl.text, fl.x, fl.y);
+            ctx.restore();
+        }
+    }
+
+    _drawGodRays(ctx, cx, cy, strength, resNorm) {
+        const rays = 12;
+        const maxLen = Math.max(this.width, this.height) * 0.72;
+        const rot = this.simTime * (0.045 + resNorm * 0.05);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+
+        for (let i = 0; i < rays; i++) {
+            const angle = (i / rays) * Math.PI * 2;
+            const spread = 0.045 + 0.025 * Math.sin(this.simTime * 0.6 + i * 1.7);
+            const alpha = (0.032 + 0.025 * Math.sin(this.simTime * 0.8 + i)) * strength;
+            const g = ctx.createRadialGradient(0, 0, 52, 0, 0, maxLen);
+            g.addColorStop(0, rgbStr(this.accent, alpha * 2.1));
+            g.addColorStop(0.35, rgbStr(this.accent, alpha));
+            g.addColorStop(1, 'transparent');
+
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, maxLen, angle - spread, angle + spread);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    _drawCymaticWaves(ctx, cx, cy, orbRadius) {
+        if (this.cymaticWaves.length === 0) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (const cw of this.cymaticWaves) {
+            const p = clamp((cw.radius - orbRadius * 0.95) / Math.max(1, cw.maxRadius - orbRadius * 0.95), 0, 1);
+            const fade = Math.pow(1 - p, 1.35) * cw.alpha;
+            const steps = 96;
+            const amp = cw.amp * (1 - p * 0.35);
+
+            const drawCurve = (color, offsetPhase, lineW, aScale) => {
+                ctx.strokeStyle = rgbStr(color, fade * aScale);
+                ctx.lineWidth = lineW;
+                ctx.beginPath();
+                for (let i = 0; i <= steps; i++) {
+                    const theta = (i / steps) * Math.PI * 2;
+                    const r = cw.radius + Math.sin(theta * cw.petals + cw.phase + offsetPhase) * amp;
+                    const x = cx + Math.cos(theta) * r;
+                    const y = cy + Math.sin(theta) * r;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            };
+
+            drawCurve(cw.color, 0, 1.35 * (1 - p * 0.4), 1);
+            if (cw.prism) {
+                drawCurve([110, 232, 255], 0.25, 0.9, 0.52);
+                drawCurve([255, 198, 138], -0.25, 0.85, 0.42);
+            }
+        }
+        ctx.restore();
+    }
+
+    _drawMountains(ctx, horizonY, alpha, resNorm) {
+        for (const m of this.mountains) {
+            ctx.save();
+            const isBack = m.layer === 0;
+            const base = isBack ? [14, 16, 36] : [9, 10, 24];
+            const lit = lerpColor(base, this.accent, (isBack ? 0.14 : 0.08) + this.lightningFlash * 0.4 + resNorm * 0.08);
+            const g = ctx.createLinearGradient(0, horizonY - 110, 0, horizonY);
+            g.addColorStop(0, rgbStr(lit, alpha * (isBack ? 0.72 : 0.86)));
+            g.addColorStop(1, rgbStr(base, alpha * 0.92));
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(0, horizonY);
+            for (const p of m.pts) {
+                ctx.lineTo(p.x, horizonY - p.h);
+            }
+            ctx.lineTo(this.width, horizonY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    _drawHorizonWater(ctx, w, h, cx, horizonY, resNorm) {
+        const waterH = h - horizonY;
+        const a = this.horizonAlpha;
+
+        ctx.save();
+        // Base deep reflective water plane
+        const wg = ctx.createLinearGradient(0, horizonY, 0, h);
+        wg.addColorStop(0, rgbStr(lerpColor(this.bgCenter, this.accent, 0.12), 0.78 * a));
+        wg.addColorStop(0.28, rgbStr(this.bgEdge, 0.9 * a));
+        wg.addColorStop(1, rgbStr([3, 4, 12], 0.96 * a));
+        ctx.fillStyle = wg;
+        ctx.fillRect(0, horizonY, w, waterH);
+
+        // Soft mirrored aurora sheen across the water surface
+        if (this.auroraAlpha > 0.02) {
+            const ag = ctx.createLinearGradient(0, horizonY, 0, horizonY + waterH * 0.85);
+            ag.addColorStop(0, rgbStr([76, 232, 198], 0.16 * this.auroraAlpha * a * (1 + resNorm * 0.4)));
+            ag.addColorStop(0.5, rgbStr(this.accent, 0.08 * this.auroraAlpha * a));
+            ag.addColorStop(1, 'transparent');
+            ctx.fillStyle = ag;
+            ctx.fillRect(0, horizonY, w, waterH);
+        }
+
+        // Shimmering vertical orb reflection column on the water
+        const colW = 140 + resNorm * 70 + this.flash * 40;
+        const slices = 16;
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < slices; i++) {
+            const t = i / slices;
+            const y = horizonY + 3 + t * (waterH * 0.86);
+            const sway = Math.sin(this.simTime * 1.9 + i * 0.75) * (6 + t * 14);
+            const barW = colW * (1 - t * 0.52) * (0.75 + 0.25 * Math.sin(this.simTime * 2.4 + i));
+            const alpha = (1 - t) * (0.14 + resNorm * 0.14 + this.flash * 0.18) * a;
+            ctx.fillStyle = rgbStr(this.accent, alpha);
+            ctx.fillRect(cx - barW / 2 + sway, y, barW, 2.2);
+        }
+
+        // Whisper-thin luminous horizon line
+        const lineG = ctx.createLinearGradient(0, horizonY, w, horizonY);
+        lineG.addColorStop(0, 'transparent');
+        lineG.addColorStop(0.2, rgbStr(this.accent, 0.16 * a));
+        lineG.addColorStop(0.5, rgbStr([240, 244, 255], (0.34 + this.flash * 0.22 + resNorm * 0.16) * a));
+        lineG.addColorStop(0.8, rgbStr(this.accent, 0.16 * a));
+        lineG.addColorStop(1, 'transparent');
+        ctx.fillStyle = lineG;
+        ctx.fillRect(0, horizonY - 0.5, w, 1.4);
+
+        ctx.restore();
+    }
+
+    _drawStars(ctx, resNorm) {
+        const px = this.pointer.x;
+        const py = this.pointer.y;
+        const nearStars = [];
+
+        for (const s of this.stars) {
+            const twinkle = 0.45 + 0.55 * Math.sin(this.simTime * s.speed + s.phase);
+            const a = this.starAlpha * twinkle * (0.58 + resNorm * 0.4);
+            ctx.fillStyle = rgbStr(s.tint, a);
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r * (0.85 + twinkle * 0.35), 0, Math.PI * 2);
+            ctx.fill();
+
+            if (this.pointer.active && (s.x - px) ** 2 + (s.y - py) ** 2 < 160 * 160) {
+                nearStars.push(s);
+            }
+        }
+
+        if (nearStars.length > 1) {
+            ctx.save();
+            ctx.lineWidth = 0.8;
+            for (let i = 0; i < nearStars.length; i++) {
+                for (let j = i + 1; j < nearStars.length; j++) {
+                    const a = nearStars[i];
+                    const b = nearStars[j];
+                    const d = Math.hypot(a.x - b.x, a.y - b.y);
+                    if (d < 120) {
+                        ctx.strokeStyle = rgbStr([205, 228, 255], (1 - d / 120) * 0.28 * this.starAlpha);
+                        ctx.beginPath();
+                        ctx.moveTo(a.x, a.y);
+                        ctx.lineTo(b.x, b.y);
+                        ctx.stroke();
+                    }
+                }
+            }
+            ctx.restore();
+        }
+    }
+
+    _drawAurora(ctx, resNorm, horizonY) {
+        const w = this.width;
+        const speedMult = 1 + resNorm * 1.15;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+
+        const ribbons = [
+            { yBase: horizonY * 0.26, amp: 32, freq: 0.0028, speed: 0.42, height: horizonY * 0.34, colors: [[52, 240, 172], [72, 198, 255]], alpha: 0.22 },
+            { yBase: horizonY * 0.35, amp: 40, freq: 0.0022, speed: -0.32, height: horizonY * 0.3, colors: [[142, 92, 255], [52, 238, 198]], alpha: 0.17 },
+            { yBase: horizonY * 0.2, amp: 24, freq: 0.0036, speed: 0.54, height: horizonY * 0.24, colors: [[238, 96, 200], [88, 174, 255]], alpha: 0.13 }
+        ];
+
+        for (const rb of ribbons) {
+            const steps = 28;
+            const pts = [];
+            for (let i = 0; i <= steps; i++) {
+                const x = (i / steps) * w;
+                const wave =
+                    Math.sin(x * rb.freq + this.simTime * rb.speed * speedMult) * rb.amp +
+                    Math.sin(x * rb.freq * 2.1 - this.simTime * rb.speed * 0.7 * speedMult) * (rb.amp * 0.4);
+                pts.push({ x, y: rb.yBase + wave });
+            }
+
+            const grad = ctx.createLinearGradient(0, rb.yBase - rb.height * 0.85, 0, rb.yBase + rb.amp * 2.2);
+            const intensity = rb.alpha * this.auroraAlpha * (0.85 + resNorm * 0.58 + this.lightningFlash * 0.35);
+            grad.addColorStop(0, 'transparent');
+            grad.addColorStop(0.55, rgbStr(rb.colors[0], intensity));
+            grad.addColorStop(0.85, rgbStr(rb.colors[1], intensity * 0.72));
+            grad.addColorStop(1, 'transparent');
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(0, rb.yBase + rb.amp * 2.6);
+            for (const p of pts) ctx.lineTo(p.x, p.y);
+            ctx.lineTo(w, rb.yBase + rb.amp * 2.6);
+            ctx.lineTo(w, 0);
+            ctx.lineTo(0, 0);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    _drawAccretionRing(ctx, cx, cy, radius, tilt, alpha, frontHalf, resNorm) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+        ctx.globalCompositeOperation = 'lighter';
+
+        const rx = radius;
+        const ry = radius * 0.28;
+        const start = frontHalf ? 0 : Math.PI;
+        const end = frontHalf ? Math.PI : Math.PI * 2;
+
+        // Soft glow under-stroke + crisp luminous filament (no shadowBlur cost)
+        ctx.strokeStyle = rgbStr(this.accent, (0.18 + resNorm * 0.16) * alpha);
+        ctx.lineWidth = frontHalf ? 8 : 5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, start, end);
+        ctx.stroke();
+
+        ctx.strokeStyle = rgbStr([255, 244, 224], (0.34 + resNorm * 0.34) * alpha);
+        ctx.lineWidth = frontHalf ? 2.1 : 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, start, end);
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    _drawMoon(ctx, cx, cy, orbRadius, idx, frontHalf, resNorm) {
+        const angle = this.moonAngles[idx];
+        const isFront = Math.sin(angle) >= 0;
+        if (isFront !== frontHalf) return;
+
+        const tilt = idx === 0 ? -0.24 : 0.36;
+        const rx = orbRadius + (idx === 0 ? 80 : 116);
+        const ry = rx * (idx === 0 ? 0.3 : 0.25);
+        const lx = Math.cos(angle) * rx;
+        const ly = Math.sin(angle) * ry;
+        const cosT = Math.cos(tilt);
+        const sinT = Math.sin(tilt);
+        const mx = cx + lx * cosT - ly * sinT;
+        const my = cy + lx * sinT + ly * cosT;
+
+        const trail = this.moonTrails[idx];
+        trail.push({ x: mx, y: my });
+        if (trail.length > 28) trail.shift();
+
+        ctx.save();
+        if (trail.length > 1) {
+            for (let i = 1; i < trail.length; i++) {
+                ctx.strokeStyle = rgbStr(this.accent, (i / trail.length) * (0.2 + resNorm * 0.16));
+                ctx.lineWidth = (idx === 0 ? 2.2 : 1.3) * (i / trail.length);
+                ctx.beginPath();
+                ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+                ctx.lineTo(trail[i].x, trail[i].y);
+                ctx.stroke();
+            }
+        }
+
+        const moonR = idx === 0 ? (isFront ? 7.2 : 5.6) : (isFront ? 4.4 : 3.5);
+        const dist = Math.max(1, Math.hypot(cx - mx, cy - my));
+        const toOrbX = (cx - mx) / dist;
+        const toOrbY = (cy - my) / dist;
+
+        // Soft halo behind moon
+        const halo = ctx.createRadialGradient(mx, my, 0, mx, my, moonR * 3.1);
+        halo.addColorStop(0, rgbStr(this.accent, 0.38));
+        halo.addColorStop(1, 'transparent');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(mx, my, moonR * 3.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        const g = ctx.createRadialGradient(
+            mx + toOrbX * moonR * 0.45,
+            my + toOrbY * moonR * 0.45,
+            moonR * 0.1,
+            mx,
+            my,
+            moonR
+        );
+        g.addColorStop(0, '#f8faff');
+        g.addColorStop(0.55, rgbStr(this.accent, 0.78));
+        g.addColorStop(1, 'rgba(18, 20, 42, 0.94)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(mx, my, moonR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    /* ----------------------------------------------------------
+       HUD & Toasts
+       ---------------------------------------------------------- */
 
     updateDisplay() {
-        this.scoreDisplay.textContent = Math.floor(this.essence).toLocaleString();
-        document.title = `${Math.floor(this.essence)} Essence`;
+        const displayScore = Math.floor(this.essence).toLocaleString();
+        this.scoreDisplay.textContent = displayScore;
+        document.title = `${displayScore} — Zen Garden`;
+
+        if (this.autoIncome > 0) {
+            const formatted = this.autoIncome >= 10
+                ? Math.round(this.autoIncome).toLocaleString()
+                : this.autoIncome.toFixed(1);
+            this.rateDisplay.textContent = `+${formatted} / s`;
+            this.rateDisplay.classList.add('visible');
+        } else {
+            this.rateDisplay.textContent = '';
+            this.rateDisplay.classList.remove('visible');
+        }
+
+        const mult = this.getMultiplier();
+        if (mult > 1) {
+            this.multiplierBadge.textContent = `${mult}×`;
+            this.multiplierBadge.classList.add('visible');
+        } else {
+            this.multiplierBadge.classList.remove('visible');
+        }
+
+        if (this.flowStreak >= 5) {
+            this.flowBadge.textContent = `✦ ${this.flowStreak}`;
+            this.flowBadge.classList.add('visible');
+        } else {
+            this.flowBadge.classList.remove('visible');
+        }
+    }
+
+    updateProgressBar() {
+        const next = this.milestones.find((m) => !m.unlocked);
+        if (!next) {
+            this.progressTrack.classList.add('complete');
+            this.progressFill.style.width = '100%';
+            return;
+        }
+        this.progressTrack.classList.remove('complete');
+        const idx = this.milestones.indexOf(next);
+        const prevThreshold = idx === 0 ? 0 : this.milestones[idx - 1].threshold;
+        const pct = clamp(
+            ((this.lifetimeEssence - prevThreshold) / Math.max(1, next.threshold - prevThreshold)) * 100,
+            0,
+            100
+        );
+        this.progressFill.style.width = `${pct.toFixed(2)}%`;
     }
 
     updateStageName(name) {
-        this.stageName.style.opacity = 0;
+        this.stageName.style.opacity = '0';
         setTimeout(() => {
             this.stageName.textContent = name;
-            this.stageName.style.opacity = 0.6;
-        }, 500);
+            this.stageName.style.opacity = '1';
+        }, 320);
     }
 
-    showToast(message) {
+    showToast(message, durationMs = 6800) {
         const toast = document.createElement('div');
         toast.className = 'toast';
         toast.textContent = message;
+        toast.style.setProperty('--toast-duration', `${durationMs}ms`);
         this.notificationArea.appendChild(toast);
-        setTimeout(() => toast.remove(), 6000);
+
+        while (this.notificationArea.children.length > 2) {
+            this.notificationArea.firstElementChild.remove();
+        }
+        setTimeout(() => toast.remove(), durationMs + 120);
     }
 
-    // --- Persistence ---
+    _syncSoundUI() {
+        this.soundToggle.setAttribute('aria-pressed', String(this.audio.enabled));
+        this.iconSoundOn.hidden = !this.audio.enabled;
+        this.iconSoundOff.hidden = this.audio.enabled;
+    }
+
+    /* ----------------------------------------------------------
+       Persistence (with v6 & v5 migration)
+       ---------------------------------------------------------- */
+
     saveProgress() {
-        const data = {
-            essence: this.essence,
-            lifetime: this.lifetimeEssence,
-            milestones: this.milestones.map(m => ({ id: m.id, unlocked: m.unlocked }))
-        };
-        localStorage.setItem('zenGardenDiffSave_v5', JSON.stringify(data));
+        try {
+            const data = {
+                essence: this.essence,
+                lifetime: this.lifetimeEssence,
+                autoNoticeShown: this.autoNoticeShown,
+                soundEnabled: this.audio.enabled,
+                savedAt: Date.now(),
+                milestones: this.milestones.map((m) => ({ id: m.id, unlocked: m.unlocked }))
+            };
+            localStorage.setItem('zenGardenSave_v7', JSON.stringify(data));
+        } catch {
+            // Storage unavailable; ignore safely.
+        }
     }
 
     loadProgress() {
-        const saved = localStorage.getItem('zenGardenDiffSave_v5');
-        if (saved) {
-            const data = JSON.parse(saved);
-            this.essence = data.essence || 0;
-            this.lifetimeEssence = data.lifetime || 0;
+        try {
+            const raw =
+                localStorage.getItem('zenGardenSave_v7') ||
+                localStorage.getItem('zenGardenSave_v6') ||
+                localStorage.getItem('zenGardenDiffSave_v5');
+            if (!raw) return;
 
-            if (data.milestones) {
-                data.milestones.forEach(savedM => {
-                    const localM = this.milestones.find(m => m.id === savedM.id);
-                    if (localM) {
-                        localM.unlocked = savedM.unlocked;
-                    }
-                });
+            const data = JSON.parse(raw);
+            this.essence = Number(data.essence) || 0;
+            this.lifetimeEssence = Number(data.lifetime) || 0;
+            this.autoNoticeShown = Boolean(data.autoNoticeShown);
+            if (typeof data.soundEnabled === 'boolean') {
+                this.audio.enabled = data.soundEnabled;
             }
-            const unlocked = this.milestones.filter(m => m.unlocked);
+
+            this.autoIncome = 0;
+            if (Array.isArray(data.milestones)) {
+                for (const savedM of data.milestones) {
+                    const localM = this.milestones.find((m) => m.id === savedM.id);
+                    if (localM && savedM.unlocked) {
+                        localM.unlocked = true;
+                        this.autoIncome += localM.income;
+                    }
+                }
+            }
+            for (const m of this.milestones) {
+                if (!m.unlocked && this.lifetimeEssence >= m.threshold) {
+                    m.unlocked = true;
+                    this.autoIncome += m.income;
+                }
+            }
+
+            const unlocked = this.milestones.filter((m) => m.unlocked);
             if (unlocked.length > 0) {
                 this.stageName.textContent = unlocked[unlocked.length - 1].name;
             }
+
+            if (this.autoIncome > 0 && data.savedAt) {
+                const elapsedSec = Math.min(7200, Math.max(0, (Date.now() - data.savedAt) / 1000));
+                if (elapsedSec > 25) {
+                    const gained = Math.floor(this.autoIncome * elapsedSec * 0.5);
+                    if (gained > 0) {
+                        this.essence += gained;
+                        this.lifetimeEssence += gained;
+                        setTimeout(() => {
+                            this.showToast(`While away, +${gained.toLocaleString()} Essence gathered.`, 6800);
+                        }, 600);
+                    }
+                }
+            }
+        } catch {
+            // Corrupted save; start clean silently.
         }
+    }
+
+    _resetProgress() {
+        clearTimeout(this.resetConfirmTimer);
+        this.resetBtn.classList.remove('confirm');
+        this.resetBtn.title = 'Reset progress';
+
+        this.essence = 0;
+        this.lifetimeEssence = 0;
+        this.autoIncome = 0;
+        this.resonance = 0;
+        this.displayResonance = 0;
+        this.flowStreak = 0;
+        this.autoNoticeShown = false;
+        this.hasClicked = false;
+        this.fireflies = [];
+        this.rainDrops = [];
+        this.waterRipples = [];
+        this.splashMist = [];
+        this.cymaticWaves = [];
+        this.filaments = [];
+        this.homingOrbs = [];
+        this.comets = [];
+        this.moonTrails = [[], []];
+        this.milestones.forEach((m) => { m.unlocked = false; });
+
+        this.stageName.textContent = 'Void';
+        this.hintText.classList.remove('hidden');
+        this.notificationArea.innerHTML = '';
+        this.updateDisplay();
+        this.updateProgressBar();
+
+        try {
+            localStorage.removeItem('zenGardenSave_v7');
+            localStorage.removeItem('zenGardenSave_v6');
+            localStorage.removeItem('zenGardenDiffSave_v5');
+        } catch {
+            // ignore
+        }
+        this.showToast('Returned to the quiet void.', 4500);
     }
 }
 
