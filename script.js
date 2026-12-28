@@ -402,6 +402,42 @@ class Game {
                 message: 'Sky, light, and rhythm move as one.',
                 unlocked: false,
                 palette: { center: [28, 20, 68], edge: [7, 6, 22], accent: [232, 202, 178] }
+            },
+            {
+                threshold: 40000,
+                id: 'astral',
+                name: 'Astral',
+                income: 2200,
+                message: 'Your essence echoes across the astral plane.',
+                unlocked: false,
+                palette: { center: [24, 22, 76], edge: [6, 6, 24], accent: [158, 178, 255] }
+            },
+            {
+                threshold: 65000,
+                id: 'eclipse',
+                name: 'Eclipse',
+                income: 4200,
+                message: 'A velvet eclipse crowns the core in silver light.',
+                unlocked: false,
+                palette: { center: [20, 14, 58], edge: [4, 4, 16], accent: [224, 214, 255] }
+            },
+            {
+                threshold: 100000,
+                id: 'celestial',
+                name: 'Celestial',
+                income: 8000,
+                message: 'The heavens align in effortless symmetry.',
+                unlocked: false,
+                palette: { center: [36, 20, 74], edge: [7, 5, 22], accent: [214, 186, 255] }
+            },
+            {
+                threshold: 160000,
+                id: 'eternity',
+                name: 'Eternity',
+                income: 15000,
+                message: 'Stillness and motion are finally one.',
+                unlocked: false,
+                palette: { center: [30, 24, 80], edge: [6, 6, 24], accent: [242, 226, 204] }
             }
         ];
 
