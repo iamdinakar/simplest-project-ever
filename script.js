@@ -1567,7 +1567,8 @@ class Game {
             }
         }
 
-        // 13. Sacred Geometry Cymatic Interference Waves
+        // 13. Sacred Geometry Mandala & Cymatic Interference Waves
+        this._drawSacredMandala(ctx, cx, cy, orbRadius, resNorm);
         this._drawCymaticWaves(ctx, cx, cy, orbRadius);
 
         // 14. Expanding orb click ripples
@@ -1790,6 +1791,99 @@ class Game {
             ctx.closePath();
             ctx.fill();
         }
+        ctx.restore();
+    }
+
+    _drawSacredMandala(ctx, cx, cy, orbRadius, resNorm) {
+        const stages = this.getUnlockedCount();
+        const baseAlpha = 0.08 + Math.min(0.22, stages * 0.022) + resNorm * 0.22 + this.flash * 0.14;
+        const petals = stages >= 8 ? 16 : stages >= 6 ? 12 : stages >= 3 ? 8 : 6;
+        const outerR = orbRadius + 46 + resNorm * 26 + this.cymaticsAlpha * 28;
+        const innerR = orbRadius + 24 + resNorm * 10;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.globalCompositeOperation = 'lighter';
+
+        // Outer hairline precision ring with symmetrical ticks
+        ctx.strokeStyle = rgbStr(this.accent, baseAlpha * 0.72);
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const ticks = petals * 2;
+        const tickRot = this.simTime * 0.08;
+        ctx.save();
+        ctx.rotate(tickRot);
+        for (let i = 0; i < ticks; i++) {
+            const a = (i / ticks) * Math.PI * 2;
+            const len = i % 2 === 0 ? 7 + resNorm * 4 : 3.5;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (outerR - len), Math.sin(a) * (outerR - len));
+            ctx.lineTo(Math.cos(a) * (outerR + len), Math.sin(a) * (outerR + len));
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // Symmetrical star polygon connecting every 2nd/3rd vertex
+        const step = petals >= 12 ? 5 : 2;
+        ctx.save();
+        ctx.rotate(-this.simTime * (0.06 + resNorm * 0.09));
+        ctx.strokeStyle = rgbStr([210, 200, 255], baseAlpha * 0.52);
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        for (let i = 0; i <= petals; i++) {
+            const a = ((i * step) % petals) * (Math.PI * 2 / petals);
+            const r = innerR + (outerR - innerR) * 0.78;
+            const x = Math.cos(a) * r;
+            const y = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Counter-rotating cymatic rose curve (smooth harmonic symmetry)
+        ctx.save();
+        ctx.rotate(this.simTime * (0.1 + resNorm * 0.14));
+        const amp = 7 + resNorm * 10 + this.cymaticsAlpha * 8;
+        const roseSteps = 120;
+        const drawRose = (col, phaseShift, lw, aScale) => {
+            ctx.strokeStyle = rgbStr(col, baseAlpha * aScale);
+            ctx.lineWidth = lw;
+            ctx.beginPath();
+            for (let i = 0; i <= roseSteps; i++) {
+                const theta = (i / roseSteps) * Math.PI * 2;
+                const r = (innerR + outerR) * 0.5 + Math.sin(theta * petals + this.simTime * 0.8 + phaseShift) * amp;
+                const x = Math.cos(theta) * r;
+                const y = Math.sin(theta) * r;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.stroke();
+        };
+        drawRose(this.accent, 0, 1.05, 0.95);
+        drawRose([196, 224, 255], Math.PI / petals, 0.75, 0.55);
+        ctx.restore();
+
+        // Luminous symmetrical node dots around the outer ring
+        ctx.save();
+        ctx.rotate(tickRot);
+        for (let i = 0; i < petals; i++) {
+            const a = (i / petals) * Math.PI * 2;
+            const x = Math.cos(a) * outerR;
+            const y = Math.sin(a) * outerR;
+            const pulse = 0.7 + 0.3 * Math.sin(this.simTime * 2.4 + i);
+            const nodeR = 1.6 + resNorm * 1.4;
+            ctx.fillStyle = rgbStr([244, 240, 255], baseAlpha * 1.35 * pulse);
+            ctx.beginPath();
+            ctx.arc(x, y, nodeR, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
         ctx.restore();
     }
 
