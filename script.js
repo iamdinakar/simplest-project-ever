@@ -1926,9 +1926,9 @@ class Game {
 
         ctx.clearRect(0, 0, w, h);
         const bgGrad = ctx.createRadialGradient(cx, cy, orbRadius * 0.4, cx, cy, Math.max(w, h) * 0.8);
-        const skyAlpha = 1 - backdropStrength * 0.72;
+        const skyAlpha = Math.max(0.06, 1 - backdropStrength * 0.94);
         bgGrad.addColorStop(0, rgbStr(this.bgCenter, skyAlpha));
-        bgGrad.addColorStop(1, rgbStr(this.bgEdge, 1 - backdropStrength * 0.58));
+        bgGrad.addColorStop(1, rgbStr(this.bgEdge, Math.max(0.1, 1 - backdropStrength * 0.88)));
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, w, h);
 
