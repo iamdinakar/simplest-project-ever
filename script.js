@@ -1113,9 +1113,24 @@ class Game {
                     phase: Math.random() * Math.PI * 2,
                     speed: 0.7 + Math.random() * 0.9,
                     hasDew: Math.random() > 0.86,
+                    hasBloom: l.depth >= 1 && Math.random() > 0.89,
+                    bloomColor: Math.random() > 0.55 ? [232, 214, 255] : Math.random() > 0.5 ? [255, 244, 236] : [244, 198, 224],
                     order: Math.random()
                 });
             }
+        }
+        // Rising heavenly pollen / spirit motes drifting softly upward from the garden
+        this.gardenMotes = [];
+        const moteCount = Math.min(28, Math.floor(this.width / 52));
+        for (let i = 0; i < moteCount; i++) {
+            this.gardenMotes.push({
+                x: Math.random() * this.width,
+                y: this.height - Math.random() * 140,
+                vy: 10 + Math.random() * 16,
+                drift: Math.random() * Math.PI * 2,
+                size: 1.2 + Math.random() * 1.6,
+                alpha: 0.3 + Math.random() * 0.45
+            });
         }
     }
 
@@ -1192,6 +1207,60 @@ class Game {
                     ctx.arc(tipX, tipY + 1, 1.35, 0, Math.PI * 2);
                     ctx.fill();
                 }
+
+                // Delicate moonlit wildflower blossoms opening as the garden prospers
+                if (b.hasBloom && growth > 0.35) {
+                    const bloomScale = clamp((growth - 0.35) / 0.45, 0, 1);
+                    const r = (2.6 + d * 1.2) * bloomScale;
+                    const glow = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, r * 3.4);
+                    glow.addColorStop(0, rgbStr(b.bloomColor, 0.45 * bloomScale));
+                    glow.addColorStop(1, 'transparent');
+                    ctx.fillStyle = glow;
+                    ctx.beginPath();
+                    ctx.arc(tipX, tipY, r * 3.4, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = rgbStr(b.bloomColor, 0.85 * bloomScale);
+                    for (let p = 0; p < 5; p++) {
+                        const pa = (p / 5) * Math.PI * 2 + this.simTime * 0.15 + b.phase;
+                        ctx.beginPath();
+                        ctx.arc(tipX + Math.cos(pa) * r * 0.75, tipY + Math.sin(pa) * r * 0.75, r * 0.52, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.fillStyle = rgbStr([255, 248, 214], 0.92 * bloomScale);
+                    ctx.beginPath();
+                    ctx.arc(tipX, tipY, r * 0.38, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // Soft moonlit mist hovering along the garden floor
+        if (growth > 0.3) {
+            const mistG = ctx.createLinearGradient(0, h - 72 * growth, 0, h);
+            mistG.addColorStop(0, 'transparent');
+            mistG.addColorStop(0.55, rgbStr(this.accent, 0.06 * growth));
+            mistG.addColorStop(1, 'transparent');
+            ctx.fillStyle = mistG;
+            ctx.fillRect(0, h - 72 * growth, w, 72 * growth);
+        }
+
+        // Rising heavenly pollen / spirit motes drifting peacefully upward
+        if (this.gardenMotes && growth > 0.35) {
+            ctx.globalCompositeOperation = 'lighter';
+            for (const m of this.gardenMotes) {
+                const my = h - ((this.simTime * m.vy + m.drift * 40) % (180 + growth * 120));
+                const mx = m.x + Math.sin(this.simTime * 0.9 + m.drift) * 22;
+                const heightFade = clamp((h - my) / 40, 0, 1) * clamp((my - (h - 260)) / 90, 0, 1);
+                const a = m.alpha * heightFade * clamp((growth - 0.35) * 1.6, 0, 1);
+                if (a <= 0.01) continue;
+                const mg = ctx.createRadialGradient(mx, my, 0, mx, my, m.size * 3.8);
+                mg.addColorStop(0, rgbStr([248, 242, 255], a));
+                mg.addColorStop(1, 'transparent');
+                ctx.fillStyle = mg;
+                ctx.beginPath();
+                ctx.arc(mx, my, m.size * 3.8, 0, Math.PI * 2);
+                ctx.fill();
             }
         }
         ctx.restore();
