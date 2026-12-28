@@ -1094,6 +1094,162 @@ class Game {
         }
     }
 
+    _drawParadiseLandscape(ctx, w, h, resNorm) {
+        const stages = this.getUnlockedCount();
+        // Smooth transition from lush night hills into vivid heavenly paradise grasslands
+        const paradise = clamp((stages - 4) / 8, 0.08, 1.0);
+        // Cosmic ascent into an alien planet / galaxy sky at the highest tiers
+        const cosmic = clamp((stages - 12) / 5, 0, 1);
+
+        ctx.save();
+
+        // 1. Soft drifting clouds across the upper sky
+        const cloudAlpha = paradise * (1 - cosmic * 0.5) * 0.16;
+        if (cloudAlpha > 0.01) {
+            ctx.fillStyle = `rgba(235, 248, 255, ${cloudAlpha.toFixed(3)})`;
+            for (let i = 0; i < 4; i++) {
+                const cx = ((i * w * 0.32 + this.simTime * (5 + i * 1.4)) % (w + 340)) - 170;
+                const cy = h * (0.14 + (i % 2) * 0.09);
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, 110 + i * 18, 26 + (i % 2) * 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(cx - 42, cy - 12, 58, 24, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(cx + 38, cy - 10, 62, 22, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // 2. Giant distant ringed planet rising softly behind the grasslands (cosmic ascent!)
+        if (cosmic > 0.02) {
+            const px = w * 0.76;
+            const py = h * (0.36 - cosmic * 0.06);
+            const pr = Math.min(w, h) * (0.11 + cosmic * 0.02);
+
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(-0.24);
+            // Back ring arc
+            ctx.strokeStyle = `rgba(220, 200, 255, ${(0.28 * cosmic).toFixed(3)})`;
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, pr * 1.95, pr * 0.34, 0, Math.PI, Math.PI * 2);
+            ctx.stroke();
+
+            // Planet body with atmospheric limb glow
+            const pg = ctx.createRadialGradient(-pr * 0.32, -pr * 0.28, pr * 0.1, 0, 0, pr);
+            pg.addColorStop(0, `rgba(232, 214, 255, ${(0.72 * cosmic).toFixed(3)})`);
+            pg.addColorStop(0.55, `rgba(92, 64, 168, ${(0.68 * cosmic).toFixed(3)})`);
+            pg.addColorStop(1, `rgba(18, 12, 46, ${(0.88 * cosmic).toFixed(3)})`);
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.arc(0, 0, pr, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Front ring arc
+            ctx.strokeStyle = `rgba(235, 222, 255, ${(0.42 * cosmic).toFixed(3)})`;
+            ctx.lineWidth = 7;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, pr * 1.95, pr * 0.34, 0, 0, Math.PI);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // 3. Expansive rolling sunlit emerald grassland hills (inspired by stylized nature)
+        const hills = [
+            { yBase: h * (0.76 - paradise * 0.14), amp: 38, freq: 0.0021, phase: 0.4, top: [92, 196, 118], bot: [32, 92, 58], alpha: 0.42 * paradise },
+            { yBase: h * (0.81 - paradise * 0.12), amp: 30, freq: 0.0028, phase: 2.0, top: [108, 214, 98], bot: [34, 108, 56], alpha: 0.62 * paradise },
+            { yBase: h * (0.86 - paradise * 0.09), amp: 24, freq: 0.0036, phase: 3.7, top: [122, 226, 92], bot: [28, 96, 48], alpha: 0.8 * paradise }
+        ];
+
+        const hillPts = [];
+        for (const hl of hills) {
+            const topCol = lerpColor(hl.top, this.accent, cosmic * 0.32 + resNorm * 0.08);
+            const botCol = lerpColor(hl.bot, [14, 22, 42], cosmic * 0.35 + (1 - paradise) * 0.5);
+            const hg = ctx.createLinearGradient(0, hl.yBase - hl.amp, 0, h);
+            hg.addColorStop(0, rgbStr(topCol, hl.alpha));
+            hg.addColorStop(0.55, rgbStr(botCol, hl.alpha));
+            hg.addColorStop(1, rgbStr([10, 26, 22], hl.alpha));
+            ctx.fillStyle = hg;
+
+            const pts = [];
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            const steps = 32;
+            for (let i = 0; i <= steps; i++) {
+                const hx = (i / steps) * w;
+                const hy = hl.yBase
+                    - Math.sin(hx * hl.freq + hl.phase) * hl.amp
+                    - Math.cos(hx * hl.freq * 1.8 - hl.phase) * (hl.amp * 0.3);
+                pts.push({ x: hx, y: hy });
+                ctx.lineTo(hx, hy);
+            }
+            hillPts.push(pts);
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // 4. Stylized lush green & golden-autumn trees perched naturally on the hills
+        if (paradise > 0.25) {
+            const treePositions = [0.08, 0.14, 0.23, 0.72, 0.81, 0.89, 0.94];
+            for (let i = 0; i < treePositions.length; i++) {
+                const pts = hillPts[i % 2];
+                if (!pts) continue;
+                const idx = Math.floor(treePositions[i] * (pts.length - 1));
+                const p = pts[idx];
+                const scale = (0.72 + (i % 3) * 0.2) * clamp((paradise - 0.25) * 1.5, 0, 1);
+                const sway = Math.sin(this.simTime * 0.8 + i) * 3.5;
+                const golden = i === 2 || i === 5;
+                const leafTop = golden ? [252, 206, 86] : [96, 212, 112];
+                const leafBot = golden ? [196, 128, 38] : [32, 112, 62];
+                const treeA = (0.68 + 0.25 * paradise) * (1 - cosmic * 0.22);
+
+                // Slender trunk
+                ctx.fillStyle = rgbStr([54, 44, 40], treeA);
+                ctx.fillRect(p.x - 2.5 * scale, p.y - 26 * scale, 5 * scale, 30 * scale);
+
+                // Soft multi-puff foliage crown
+                const puffs = [
+                    { dx: 0, dy: -36, r: 18 },
+                    { dx: -11, dy: -28, r: 13 },
+                    { dx: 11, dy: -28, r: 13 }
+                ];
+                for (const pf of puffs) {
+                    const fx = p.x + pf.dx * scale + sway;
+                    const fy = p.y + pf.dy * scale;
+                    const fr = pf.r * scale;
+                    const lg = ctx.createRadialGradient(fx - fr * 0.28, fy - fr * 0.28, fr * 0.1, fx, fy, fr);
+                    lg.addColorStop(0, rgbStr(leafTop, treeA));
+                    lg.addColorStop(1, rgbStr(leafBot, treeA));
+                    ctx.fillStyle = lg;
+                    ctx.beginPath();
+                    ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // 5. Wildflower accents along the sunlit foreground hill crest
+        if (paradise > 0.3 && hillPts[2]) {
+            const pts = hillPts[2];
+            for (let i = 1; i < pts.length - 1; i++) {
+                const p = pts[i];
+                const fx = p.x + Math.sin(i * 7.3) * 14;
+                const fy = p.y + 8 + Math.abs(Math.cos(i * 4.1)) * 18;
+                const col = i % 3 === 0 ? [255, 224, 92] : i % 3 === 1 ? [210, 174, 255] : [255, 246, 232];
+                ctx.fillStyle = rgbStr(col, 0.72 * paradise);
+                ctx.beginPath();
+                ctx.arc(fx, fy, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        ctx.restore();
+    }
+
     _seedGrass() {
         const layers = [
             { depth: 0, count: Math.min(130, Math.floor(this.width / 10)), minH: 34, maxH: 76, width: 2.3 },
@@ -1781,6 +1937,11 @@ class Game {
         // 3. Full-bleed twinkling Starlight & Cursor Constellations
         if (this.starAlpha > 0.01) {
             this._drawStars(ctx, resNorm);
+        }
+
+        // 3.5. Vast Paradise Grasslands + Ringed Alien Planet rising in high tiers
+        if (this.getUnlockedCount() >= 4 || this.lifetimeEssence >= 700) {
+            this._drawParadiseLandscape(ctx, w, h, resNorm);
         }
 
         // 4. Dreamy soft Aurora Borealis ribbons
