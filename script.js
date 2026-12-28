@@ -1933,12 +1933,15 @@ class Game {
         }
 
         ctx.clearRect(0, 0, w, h);
-        const bgGrad = ctx.createRadialGradient(cx, cy, orbRadius * 0.4, cx, cy, Math.max(w, h) * 0.8);
-        const skyAlpha = Math.max(0.06, 1 - backdropStrength * 0.94);
-        bgGrad.addColorStop(0, rgbStr(this.bgCenter, skyAlpha));
-        bgGrad.addColorStop(1, rgbStr(this.bgEdge, Math.max(0.1, 1 - backdropStrength * 0.88)));
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, w, h);
+        // When live 3D mode is active, keep the 2D canvas completely transparent so Three.js shines through!
+        if (!document.body.classList.contains('mode-3d')) {
+            const bgGrad = ctx.createRadialGradient(cx, cy, orbRadius * 0.4, cx, cy, Math.max(w, h) * 0.8);
+            const skyAlpha = Math.max(0.06, 1 - backdropStrength * 0.94);
+            bgGrad.addColorStop(0, rgbStr(this.bgCenter, skyAlpha));
+            bgGrad.addColorStop(1, rgbStr(this.bgEdge, Math.max(0.1, 1 - backdropStrength * 0.88)));
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, w, h);
+        }
 
         // 2. Volumetric Nebula Clouds
         if (this.nebulaAlpha > 0.01) {
