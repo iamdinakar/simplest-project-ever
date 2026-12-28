@@ -299,19 +299,19 @@ class Game {
         this.lastAccentKey = '';
         this.lastThunderCheck = 0;
 
-        // Cohesive palette state
-        this.bgCenter = [20, 14, 48];
+        // Cohesive palette state — iconic deep midnight indigo & royal violet
+        this.bgCenter = [15, 12, 41];
         this.bgEdge = [5, 5, 17];
-        this.accent = [168, 128, 255];
+        this.accent = [162, 118, 255];
 
         // Pointer + silky ribbon trail
         this.pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2, nx: 0, ny: 0, active: false };
         this.ribbon = [];
         this.lastRibbonPoint = 0;
-        this.lightX = 34;
-        this.lightY = 30;
+        this.lightX = 32;
+        this.lightY = 28;
 
-        // 10 rich atmospheric & cosmic milestones
+        // 10 cohesive atmospheric milestones (restrained luxury indigo/violet/sapphire/aurora palette)
         this.milestones = [
             {
                 threshold: 50,
@@ -320,16 +320,16 @@ class Game {
                 income: 0.5,
                 message: 'Fireflies awaken — Essence now gathers on its own (+0.5/s).',
                 unlocked: false,
-                palette: { center: [24, 19, 56], edge: [6, 7, 20], accent: [186, 158, 255] }
+                palette: { center: [18, 13, 46], edge: [5, 5, 17], accent: [172, 132, 255] }
             },
             {
                 threshold: 150,
                 id: 'horizon',
-                name: 'Horizon',
+                name: 'Stillness',
                 income: 1.5,
-                message: 'A mirror-still horizon emerges beneath the light.',
+                message: 'The void deepens with quiet ambient glow.',
                 unlocked: false,
-                palette: { center: [20, 26, 62], edge: [5, 8, 22], accent: [138, 174, 255] }
+                palette: { center: [17, 15, 50], edge: [5, 6, 19], accent: [152, 146, 255] }
             },
             {
                 threshold: 350,
@@ -338,7 +338,7 @@ class Game {
                 income: 4,
                 message: 'A gentle drizzle falls. Tap faster to summon rain.',
                 unlocked: false,
-                palette: { center: [16, 30, 62], edge: [5, 9, 22], accent: [110, 194, 255] }
+                palette: { center: [14, 18, 52], edge: [5, 7, 20], accent: [134, 172, 255] }
             },
             {
                 threshold: 700,
@@ -347,43 +347,43 @@ class Game {
                 income: 10,
                 message: 'Gravity holds. A luminous moon enters orbit.',
                 unlocked: false,
-                palette: { center: [28, 24, 68], edge: [7, 7, 24], accent: [162, 166, 255] }
+                palette: { center: [20, 14, 54], edge: [6, 6, 20], accent: [168, 142, 255] }
             },
             {
                 threshold: 1400,
                 id: 'aurora',
                 name: 'Aurora',
                 income: 26,
-                message: 'Northern lights unfold across the mirrored sky.',
+                message: 'The sky ignites with soft ribbons of color.',
                 unlocked: false,
-                palette: { center: [14, 42, 62], edge: [5, 12, 24], accent: [86, 240, 198] }
+                palette: { center: [14, 24, 54], edge: [5, 8, 20], accent: [132, 214, 224] }
             },
             {
                 threshold: 2800,
                 id: 'starfield',
                 name: 'Starlight',
                 income: 60,
-                message: 'Constellations awaken — watch for meteor showers.',
+                message: 'Constellations awaken across the night sky.',
                 unlocked: false,
-                palette: { center: [22, 26, 72], edge: [6, 7, 22], accent: [148, 218, 255] }
+                palette: { center: [18, 16, 56], edge: [5, 6, 20], accent: [178, 198, 255] }
             },
             {
                 threshold: 5000,
                 id: 'nebula',
                 name: 'Nebula',
                 income: 130,
-                message: 'Drifting nebula clouds glow with shafts of light.',
+                message: 'Luminous violet dust drifts through deep space.',
                 unlocked: false,
-                palette: { center: [48, 20, 74], edge: [9, 6, 24], accent: [228, 134, 255] }
+                palette: { center: [30, 14, 62], edge: [7, 5, 20], accent: [196, 136, 255] }
             },
             {
                 threshold: 8500,
                 id: 'cymatics',
-                name: 'Cymatics',
+                name: 'Resonance',
                 income: 260,
-                message: 'Every touch weaves sacred geometry in the air.',
+                message: 'Every touch ripples with delicate harmonic symmetry.',
                 unlocked: false,
-                palette: { center: [26, 38, 78], edge: [7, 10, 26], accent: [122, 248, 232] }
+                palette: { center: [22, 18, 60], edge: [6, 6, 20], accent: [164, 188, 255] }
             },
             {
                 threshold: 14000,
@@ -392,7 +392,7 @@ class Game {
                 income: 520,
                 message: 'The core bends light into a quiet halo.',
                 unlocked: false,
-                palette: { center: [52, 24, 78], edge: [10, 6, 22], accent: [250, 176, 132] }
+                palette: { center: [32, 16, 64], edge: [7, 5, 20], accent: [204, 152, 255] }
             },
             {
                 threshold: 24000,
@@ -401,7 +401,7 @@ class Game {
                 income: 1100,
                 message: 'Sky, light, and rhythm move as one.',
                 unlocked: false,
-                palette: { center: [42, 34, 84], edge: [8, 8, 24], accent: [255, 224, 148] }
+                palette: { center: [28, 20, 68], edge: [7, 6, 22], accent: [232, 202, 178] }
             }
         ];
 
@@ -996,11 +996,11 @@ class Game {
         for (let i = 0; i < count; i++) {
             this.stars.push({
                 x: Math.random() * this.width,
-                y: Math.random() * this.getHorizonY() * 0.98,
-                r: 0.6 + Math.random() * 1.5,
+                y: Math.random() * this.height,
+                r: 0.6 + Math.random() * 1.4,
                 phase: Math.random() * Math.PI * 2,
                 speed: 0.65 + Math.random() * 1.85,
-                tint: Math.random() > 0.72 ? [190, 224, 255] : Math.random() > 0.85 ? [255, 228, 190] : [255, 255, 255]
+                tint: Math.random() > 0.72 ? [196, 222, 255] : Math.random() > 0.86 ? [242, 228, 255] : [255, 255, 255]
             });
         }
     }
@@ -1485,34 +1485,17 @@ class Game {
             ctx.restore();
         }
 
-        // 3. Rotating Volumetric God-Rays from behind the static orb
-        const rayStrength = Math.max(resNorm * 0.65, this.nebulaAlpha * 0.42 + this.convergenceAlpha * 0.25);
-        if (rayStrength > 0.03) {
-            this._drawGodRays(ctx, cx, cy, rayStrength, resNorm);
-        }
-
-        // 4. Twinkling Starlight & Cursor Constellations
+        // 3. Full-bleed twinkling Starlight & Cursor Constellations
         if (this.starAlpha > 0.01) {
             this._drawStars(ctx, resNorm);
         }
 
-        // 5. Flowing Aurora Borealis ribbons
+        // 4. Dreamy soft Aurora Borealis ribbons
         if (this.auroraAlpha > 0.01) {
             this._drawAurora(ctx, resNorm, horizonY);
         }
 
-        // 6. Distant soft mountain silhouettes along the horizon (fades in smoothly with Aurora)
-        if (this.auroraAlpha > 0.01 || this.horizonAlpha > 0.2) {
-            const ridgeAlpha = Math.max(this.horizonAlpha * 0.35, this.auroraAlpha * 0.85);
-            this._drawMountains(ctx, horizonY, ridgeAlpha, resNorm);
-        }
-
-        // 7. Mirror-still reflective cosmic water horizon plane
-        if (this.horizonAlpha > 0.01) {
-            this._drawHorizonWater(ctx, w, h, cx, horizonY, resNorm);
-        }
-
-        // 8. Shockwaves
+        // 5. Shockwaves (silky radial light pulse)
         for (const s of this.shockwaves) {
             const p = s.radius / s.maxRadius;
             const alpha = s.alpha * (1 - p);
@@ -1525,30 +1508,6 @@ class Game {
             ctx.arc(cx, cy, s.radius + 14, 0, Math.PI * 2);
             ctx.fill();
         }
-
-        // 9. Awakening Energy Filaments
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.lineCap = 'round';
-        for (const fl of this.filaments) {
-            const p = fl.life / fl.maxLife;
-            const head = Math.min(1, p * 1.45);
-            const alpha = Math.pow(1 - p, 1.2) * 0.65;
-            ctx.strokeStyle = rgbStr(fl.color, alpha);
-            ctx.lineWidth = 2.2 * (1 - p * 0.65);
-            ctx.beginPath();
-            const steps = 16;
-            for (let i = 0; i <= steps; i++) {
-                const t = (i / steps) * head;
-                const it = 1 - t;
-                const px = it * it * fl.x0 + 2 * it * t * fl.cx + t * t * fl.x1;
-                const py = it * it * fl.y0 + 2 * it * t * fl.cy + t * t * fl.y1;
-                if (i === 0) ctx.moveTo(px, py);
-                else ctx.lineTo(px, py);
-            }
-            ctx.stroke();
-        }
-        ctx.restore();
 
         // 10. Horizon water splash ripples & mist crown droplets
         for (const wr of this.waterRipples) {

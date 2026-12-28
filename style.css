@@ -1,10 +1,12 @@
 :root {
-    --orb-size: 136px;
-    --text-main: #f4f5fb;
-    --text-muted: rgba(235, 238, 255, 0.58);
-    --glass-bg: rgba(12, 14, 28, 0.45);
-    --glass-border: rgba(255, 255, 255, 0.12);
-    --accent-rgb: 168, 128, 255;
+    --orb-size: 140px;
+    --bg-dark: #050511;
+    --bg-deep: #0f0c29;
+    --text-main: #f0f0f5;
+    --text-muted: rgba(235, 232, 248, 0.56);
+    --glass-bg: rgba(10, 10, 24, 0.42);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --accent-rgb: 162, 118, 255;
     --flash: 0;
 }
 
