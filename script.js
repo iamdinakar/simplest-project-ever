@@ -1919,9 +1919,17 @@ class Game {
         const backdropStrength = Math.max(grasslandsOpacity, alienOpacity);
         if (this.bgGrasslands) {
             this.bgGrasslands.style.opacity = (grasslandsOpacity * (1 - alienOpacity * 0.9)).toFixed(3);
+            const gx = -this.pointer.nx * 18 + Math.sin(this.simTime * 0.14) * 8;
+            const gy = -this.pointer.ny * 10 + Math.cos(this.simTime * 0.11) * 5;
+            const gScale = 1.08 + resNorm * 0.035;
+            this.bgGrasslands.style.transform = `translate3d(${gx.toFixed(1)}px, ${gy.toFixed(1)}px, 0) scale(${gScale.toFixed(3)})`;
         }
         if (this.bgAlien) {
             this.bgAlien.style.opacity = alienOpacity.toFixed(3);
+            const ax = -this.pointer.nx * 24 + Math.sin(this.simTime * 0.12) * 10;
+            const ay = -this.pointer.ny * 14 + Math.cos(this.simTime * 0.09) * 6;
+            const aScale = 1.09 + resNorm * 0.04;
+            this.bgAlien.style.transform = `translate3d(${ax.toFixed(1)}px, ${ay.toFixed(1)}px, 0) scale(${aScale.toFixed(3)})`;
         }
 
         ctx.clearRect(0, 0, w, h);
