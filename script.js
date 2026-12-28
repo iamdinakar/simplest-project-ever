@@ -1902,6 +1902,47 @@ class Game {
         }
         ctx.restore();
 
+        // Harmonic radial filigree spokes pulsing in alternating phase
+        ctx.save();
+        ctx.rotate(this.simTime * 0.04);
+        ctx.lineWidth = 0.5;
+        for (let i = 0; i < petals; i++) {
+            const a = (i / petals) * Math.PI * 2;
+            const wave = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.simTime * 2.2 + i * 0.9));
+            ctx.strokeStyle = rgbStr(this.accent, baseAlpha * 0.34 * wave);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+            ctx.lineTo(Math.cos(a) * outerR, Math.sin(a) * outerR);
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // Outer constellation halo ring with counter-rotating diamond markers
+        const haloR = outerR + 18 + resNorm * 12;
+        ctx.save();
+        ctx.rotate(-this.simTime * 0.032);
+        ctx.strokeStyle = rgbStr([204, 194, 255], baseAlpha * 0.24);
+        ctx.lineWidth = 0.55;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+        ctx.stroke();
+        const markerCount = petals >= 12 ? 8 : 4;
+        for (let i = 0; i < markerCount; i++) {
+            const a = (i / markerCount) * Math.PI * 2;
+            const mx = Math.cos(a) * haloR;
+            const my = Math.sin(a) * haloR;
+            const d = 2.8 + resNorm * 1.4;
+            ctx.fillStyle = rgbStr([236, 230, 255], baseAlpha * 0.9);
+            ctx.beginPath();
+            ctx.moveTo(mx, my - d);
+            ctx.lineTo(mx + d, my);
+            ctx.lineTo(mx, my + d);
+            ctx.lineTo(mx - d, my);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+
         // Luminous symmetrical node dots around the outer ring
         ctx.save();
         ctx.rotate(tickRot);
