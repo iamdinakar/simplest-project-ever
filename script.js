@@ -438,6 +438,42 @@ class Game {
                 message: 'Stillness and motion are finally one.',
                 unlocked: false,
                 palette: { center: [30, 24, 80], edge: [6, 6, 24], accent: [242, 226, 204] }
+            },
+            {
+                threshold: 250000,
+                id: 'bloom',
+                name: 'Bloom',
+                income: 28000,
+                message: 'Morning dew shimmers across the thriving meadow.',
+                unlocked: false,
+                palette: { center: [22, 32, 68], edge: [5, 8, 22], accent: [176, 234, 212] }
+            },
+            {
+                threshold: 400000,
+                id: 'solstice',
+                name: 'Solstice',
+                income: 50000,
+                message: 'Warm twilight settles gently over the living grass.',
+                unlocked: false,
+                palette: { center: [34, 24, 68], edge: [6, 6, 20], accent: [238, 198, 178] }
+            },
+            {
+                threshold: 650000,
+                id: 'sanctuary',
+                name: 'Sanctuary',
+                income: 90000,
+                message: 'A quiet living sanctuary thrives beneath the stars.',
+                unlocked: false,
+                palette: { center: [24, 28, 72], edge: [5, 7, 22], accent: [192, 218, 255] }
+            },
+            {
+                threshold: 1000000,
+                id: 'infinite',
+                name: 'Infinite',
+                income: 160000,
+                message: 'You have cultivated a universe in complete harmony.',
+                unlocked: false,
+                palette: { center: [32, 24, 82], edge: [6, 6, 24], accent: [246, 232, 214] }
             }
         ];
 
@@ -449,6 +485,7 @@ class Game {
         this.stars = [];
         this.nebulaClouds = [];
         this.mountains = [];
+        this.grassBlades = [];
         this.cymaticWaves = [];
         this.ripples = [];
         this.shockwaves = [];
@@ -617,6 +654,7 @@ class Game {
         this._seedStars();
         this._seedNebula();
         this._seedMountains();
+        this._seedGrass();
         this.moonTrails = [[], []];
     }
 
@@ -1054,6 +1092,109 @@ class Game {
                 phase: Math.random() * Math.PI * 2
             });
         }
+    }
+
+    _seedGrass() {
+        const layers = [
+            { depth: 0, count: Math.min(95, Math.floor(this.width / 14)), minH: 26, maxH: 58, width: 2.2 },
+            { depth: 1, count: Math.min(115, Math.floor(this.width / 11)), minH: 34, maxH: 78, width: 2.8 },
+            { depth: 2, count: Math.min(130, Math.floor(this.width / 10)), minH: 42, maxH: 102, width: 3.4 }
+        ];
+        this.grassBlades = [];
+        for (const l of layers) {
+            for (let i = 0; i < l.count; i++) {
+                const x = (i / Math.max(1, l.count - 1)) * this.width + (Math.random() - 0.5) * 18;
+                this.grassBlades.push({
+                    depth: l.depth,
+                    x,
+                    baseH: l.minH + Math.random() * (l.maxH - l.minH),
+                    w: l.width * (0.75 + Math.random() * 0.55),
+                    lean: (Math.random() - 0.5) * 26,
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 0.7 + Math.random() * 0.9,
+                    hasDew: Math.random() > 0.86,
+                    order: Math.random()
+                });
+            }
+        }
+    }
+
+    _drawLivingGrass(ctx, w, h, resNorm) {
+        const stages = this.getUnlockedCount();
+        // Smooth organic growth from subtle sprouts early on to lush thriving meadow
+        const growth = clamp(stages / 10 + (this.lifetimeEssence >= 20 ? 0.18 : 0), 0.15, 1.0);
+        const windAmp = 1 + resNorm * 0.85;
+        const px = this.pointer.x;
+        const py = this.pointer.y;
+
+        ctx.save();
+        // Soft atmospheric ground shadow grounding the meadow
+        const groundG = ctx.createLinearGradient(0, h - 120 * growth, 0, h);
+        groundG.addColorStop(0, 'transparent');
+        groundG.addColorStop(1, `rgba(4, 7, 16, ${(0.55 + growth * 0.35).toFixed(3)})`);
+        ctx.fillStyle = groundG;
+        ctx.fillRect(0, h - 120 * growth, w, 120 * growth);
+
+        for (let d = 0; d < 3; d++) {
+            const depthRatio = d / 2;
+            const darkCol = d === 0 ? [8, 16, 26] : d === 1 ? [10, 24, 30] : [12, 32, 32];
+            const tipCol = lerpColor(
+                d === 0 ? [34, 62, 74] : d === 1 ? [46, 92, 84] : [64, 124, 98],
+                this.accent,
+                0.22 + resNorm * 0.25
+            );
+
+            for (const b of this.grassBlades) {
+                if (b.depth !== d) continue;
+                // Gradually sprout more blades as progress thrives
+                if (b.order > growth + 0.18) continue;
+
+                const hScale = clamp((growth + 0.18 - b.order) * 2.2, 0.25, 1);
+                const bh = b.baseH * (0.45 + 0.72 * growth) * hScale;
+                const sway =
+                    Math.sin(this.simTime * b.speed * windAmp + b.phase + b.x * 0.008) *
+                    (8 + depthRatio * 9) * windAmp;
+
+                // Soft cursor brush interaction
+                let push = 0;
+                if (this.pointer.active && py > h - bh - 90) {
+                    const dx = b.x - px;
+                    if (Math.abs(dx) < 85) {
+                        const falloff = 1 - Math.abs(dx) / 85;
+                        push = (dx >= 0 ? 1 : -1) * falloff * 28;
+                    }
+                }
+
+                const tipX = b.x + b.lean * 0.45 + sway + push;
+                const tipY = h - bh;
+                const ctrlX = b.x + (b.lean * 0.2 + sway * 0.45 + push * 0.4);
+                const ctrlY = h - bh * 0.52;
+
+                // Tapered organic curved blade (feels painterly & real, never a flat mesh)
+                const g = ctx.createLinearGradient(b.x, h, tipX, tipY);
+                g.addColorStop(0, rgbStr(darkCol, 0.92));
+                g.addColorStop(0.65, rgbStr(lerpColor(darkCol, tipCol, 0.55), 0.85));
+                g.addColorStop(1, rgbStr(tipCol, 0.88));
+
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.moveTo(b.x - b.w * 0.55, h + 2);
+                ctx.quadraticCurveTo(ctrlX - b.w * 0.2, ctrlY, tipX, tipY);
+                ctx.quadraticCurveTo(ctrlX + b.w * 0.2, ctrlY, b.x + b.w * 0.55, h + 2);
+                ctx.closePath();
+                ctx.fill();
+
+                // Tiny shimmering dew drops at the tips of thriving foreground blades
+                if (b.hasDew && growth > 0.45 && d === 2) {
+                    const twinkle = 0.45 + 0.55 * Math.sin(this.simTime * 2.2 + b.phase);
+                    ctx.fillStyle = rgbStr([228, 248, 245], 0.55 * twinkle * growth);
+                    ctx.beginPath();
+                    ctx.arc(tipX, tipY + 1, 1.35, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+        ctx.restore();
     }
 
     _seedMountains() {
@@ -1728,6 +1869,11 @@ class Game {
             ctx.arc(c.x, c.y, 20, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
+        }
+
+        // 18. Living organic meadow grass growing & thriving with progress
+        if (this.getUnlockedCount() > 0 || this.lifetimeEssence >= 20) {
+            this._drawLivingGrass(ctx, w, h, resNorm);
         }
 
         // 19. Homing stardust orbs curving into the core

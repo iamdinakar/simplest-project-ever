@@ -141,12 +141,21 @@ body {
     max-width: 90vw;
 }
 
+.score-row {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
 .score-row h1 {
     font-size: clamp(2.8rem, 7vw, 4.4rem);
     font-weight: 200;
     line-height: 1.05;
     letter-spacing: 0.03em;
     font-variant-numeric: tabular-nums;
+    text-align: center;
     text-shadow: 0 0 28px rgba(var(--accent-rgb), 0.38);
     transition: text-shadow 0.3s ease;
 }
@@ -158,6 +167,7 @@ body {
     font-weight: 400;
     letter-spacing: 0.14em;
     font-variant-numeric: tabular-nums;
+    text-align: center;
     color: rgba(235, 240, 255, 0.48);
     opacity: 0;
     transition: opacity 1s ease;
@@ -169,10 +179,13 @@ body {
 
 .stage-row {
     display: flex;
+    justify-content: center;
     align-items: center;
     gap: 0.55rem;
     margin-top: 0.45rem;
     min-height: 1.2rem;
+    width: 100%;
+    text-align: center;
 }
 
 .stage-name {
@@ -222,7 +235,7 @@ body {
 .progress-track {
     width: 112px;
     height: 2px;
-    margin-top: 0.65rem;
+    margin: 0.65rem auto 0;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.08);
     overflow: hidden;
