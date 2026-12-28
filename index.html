@@ -20,8 +20,9 @@
 </head>
 
 <body>
-    <!-- Real-time WebGL Three.js 3D paradise world -->
-    <canvas id="scene-3d" class="scene-3d" aria-hidden="true"></canvas>
+    <!-- Evolving full-bleed paradise backdrops (cross-fade automatically with progression) -->
+    <div id="bg-grasslands" class="scene-backdrop bg-grasslands" aria-hidden="true"></div>
+    <div id="bg-alien" class="scene-backdrop bg-alien" aria-hidden="true"></div>
 
     <!-- Full-viewport atmospheric canvas: nebula, stars, aurora, rain, fireflies, orbits, comets, ripples -->
     <canvas id="world-canvas" aria-hidden="true"></canvas>
@@ -81,9 +82,7 @@
     <!-- Whisper-quiet first-visit hint beneath the orb -->
     <div id="hint-text" class="hint-text" aria-hidden="true">Tap the light</div>
 
-    <script src="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.min.js"></script>
     <script src="script.js"></script>
-    <script src="world3d.js"></script>
 </body>
 
 </html>

@@ -32,14 +32,25 @@ body {
     touch-action: manipulation;
 }
 
-.scene-3d {
+.scene-backdrop {
     position: fixed;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
+    background-size: cover;
+    background-position: center bottom;
+    background-repeat: no-repeat;
     pointer-events: none;
     z-index: 0;
+    opacity: 0;
+    transition: opacity 2.4s ease;
+    will-change: opacity, transform;
+}
+
+.bg-grasslands {
+    background-image: url('assets/grasslands.jpg');
+}
+
+.bg-alien {
+    background-image: url('assets/alien-planet.jpg');
 }
 
 #world-canvas {
