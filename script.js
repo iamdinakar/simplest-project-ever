@@ -501,6 +501,8 @@ class Game {
         this.harmonicPulseTimer = 0;
 
         // DOM references
+        this.bgGrasslands = document.getElementById('bg-grasslands');
+        this.bgAlien = document.getElementById('bg-alien');
         this.canvas = document.getElementById('world-canvas');
         this.ctx = this.canvas.getContext('2d');
         this.orb = document.getElementById('orb');
@@ -1910,10 +1912,23 @@ class Game {
         const orbRadius = this.getOrbRadius();
         const horizonY = this.getHorizonY();
 
-        // 1. Cohesive sky gradient
+        // 1. Cohesive sky gradient (fades transparent smoothly as paradise artworks awaken)
+        const stages = this.getUnlockedCount();
+        const grasslandsOpacity = clamp((stages - 3) / 6, 0, 0.9);
+        const alienOpacity = clamp((stages - 10) / 5, 0, 0.94);
+        const backdropStrength = Math.max(grasslandsOpacity, alienOpacity);
+        if (this.bgGrasslands) {
+            this.bgGrasslands.style.opacity = (grasslandsOpacity * (1 - alienOpacity * 0.9)).toFixed(3);
+        }
+        if (this.bgAlien) {
+            this.bgAlien.style.opacity = alienOpacity.toFixed(3);
+        }
+
+        ctx.clearRect(0, 0, w, h);
         const bgGrad = ctx.createRadialGradient(cx, cy, orbRadius * 0.4, cx, cy, Math.max(w, h) * 0.8);
-        bgGrad.addColorStop(0, rgbStr(this.bgCenter));
-        bgGrad.addColorStop(1, rgbStr(this.bgEdge));
+        const skyAlpha = 1 - backdropStrength * 0.72;
+        bgGrad.addColorStop(0, rgbStr(this.bgCenter, skyAlpha));
+        bgGrad.addColorStop(1, rgbStr(this.bgEdge, 1 - backdropStrength * 0.58));
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, w, h);
 
@@ -1937,11 +1952,6 @@ class Game {
         // 3. Full-bleed twinkling Starlight & Cursor Constellations
         if (this.starAlpha > 0.01) {
             this._drawStars(ctx, resNorm);
-        }
-
-        // 3.5. Vast Paradise Grasslands + Ringed Alien Planet rising in high tiers
-        if (this.getUnlockedCount() >= 4 || this.lifetimeEssence >= 700) {
-            this._drawParadiseLandscape(ctx, w, h, resNorm);
         }
 
         // 4. Dreamy soft Aurora Borealis ribbons
