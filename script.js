@@ -1096,24 +1096,25 @@ class Game {
 
     _seedGrass() {
         const layers = [
-            { depth: 0, count: Math.min(95, Math.floor(this.width / 14)), minH: 26, maxH: 58, width: 2.2 },
-            { depth: 1, count: Math.min(115, Math.floor(this.width / 11)), minH: 34, maxH: 78, width: 2.8 },
-            { depth: 2, count: Math.min(130, Math.floor(this.width / 10)), minH: 42, maxH: 102, width: 3.4 }
+            { depth: 0, count: Math.min(130, Math.floor(this.width / 10)), minH: 34, maxH: 76, width: 2.3 },
+            { depth: 1, count: Math.min(155, Math.floor(this.width / 8.5)), minH: 44, maxH: 98, width: 2.9 },
+            { depth: 2, count: Math.min(175, Math.floor(this.width / 7.5)), minH: 54, maxH: 128, width: 3.6 }
         ];
         this.grassBlades = [];
         for (const l of layers) {
             for (let i = 0; i < l.count; i++) {
-                const x = (i / Math.max(1, l.count - 1)) * this.width + (Math.random() - 0.5) * 18;
+                const x = (i / Math.max(1, l.count - 1)) * this.width + (Math.random() - 0.5) * 16;
                 this.grassBlades.push({
                     depth: l.depth,
                     x,
                     baseH: l.minH + Math.random() * (l.maxH - l.minH),
                     w: l.width * (0.75 + Math.random() * 0.55),
-                    lean: (Math.random() - 0.5) * 26,
+                    lean: (Math.random() - 0.5) * 30,
                     phase: Math.random() * Math.PI * 2,
                     speed: 0.7 + Math.random() * 0.9,
-                    hasDew: Math.random() > 0.86,
-                    hasBloom: l.depth >= 1 && Math.random() > 0.89,
+                    hasDew: Math.random() > 0.84,
+                    hasBloom: l.depth >= 1 && Math.random() > 0.88,
+                    hasPlume: l.depth === 2 && Math.random() > 0.91,
                     bloomColor: Math.random() > 0.55 ? [232, 214, 255] : Math.random() > 0.5 ? [255, 244, 236] : [244, 198, 224],
                     order: Math.random()
                 });
@@ -1121,14 +1122,14 @@ class Game {
         }
         // Rising heavenly pollen / spirit motes drifting softly upward from the garden
         this.gardenMotes = [];
-        const moteCount = Math.min(28, Math.floor(this.width / 52));
+        const moteCount = Math.min(34, Math.floor(this.width / 42));
         for (let i = 0; i < moteCount; i++) {
             this.gardenMotes.push({
                 x: Math.random() * this.width,
-                y: this.height - Math.random() * 140,
+                y: this.height - Math.random() * 160,
                 vy: 10 + Math.random() * 16,
                 drift: Math.random() * Math.PI * 2,
-                size: 1.2 + Math.random() * 1.6,
+                size: 1.2 + Math.random() * 1.7,
                 alpha: 0.3 + Math.random() * 0.45
             });
         }
@@ -1143,12 +1144,39 @@ class Game {
         const py = this.pointer.y;
 
         ctx.save();
+        // Rolling atmospheric grassland hills receding into the distance
+        const hillLayers = [
+            { yOff: 92 * growth, amp: 24, freq: 0.0024, phase: 0.6, top: [24, 48, 56], bot: [8, 16, 26], alpha: 0.62 },
+            { yOff: 62 * growth, amp: 18, freq: 0.0032, phase: 2.3, top: [20, 52, 52], bot: [7, 14, 22], alpha: 0.78 },
+            { yOff: 34 * growth, amp: 12, freq: 0.0044, phase: 4.1, top: [18, 46, 44], bot: [5, 10, 18], alpha: 0.92 }
+        ];
+        for (const hl of hillLayers) {
+            const topCol = lerpColor(hl.top, this.accent, 0.14 + resNorm * 0.12);
+            const hg = ctx.createLinearGradient(0, h - hl.yOff - hl.amp, 0, h);
+            hg.addColorStop(0, rgbStr(topCol, hl.alpha * growth));
+            hg.addColorStop(1, rgbStr(hl.bot, Math.min(1, hl.alpha + 0.08) * growth));
+            ctx.fillStyle = hg;
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            const steps = 28;
+            for (let i = 0; i <= steps; i++) {
+                const hx = (i / steps) * w;
+                const hy = h - hl.yOff
+                    - Math.sin(hx * hl.freq + hl.phase) * hl.amp
+                    - Math.cos(hx * hl.freq * 1.9 - hl.phase) * (hl.amp * 0.35);
+                ctx.lineTo(hx, hy);
+            }
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
+        }
+
         // Soft atmospheric ground shadow grounding the meadow
-        const groundG = ctx.createLinearGradient(0, h - 120 * growth, 0, h);
+        const groundG = ctx.createLinearGradient(0, h - 135 * growth, 0, h);
         groundG.addColorStop(0, 'transparent');
         groundG.addColorStop(1, `rgba(4, 7, 16, ${(0.55 + growth * 0.35).toFixed(3)})`);
         ctx.fillStyle = groundG;
-        ctx.fillRect(0, h - 120 * growth, w, 120 * growth);
+        ctx.fillRect(0, h - 135 * growth, w, 135 * growth);
 
         for (let d = 0; d < 3; d++) {
             const depthRatio = d / 2;
@@ -1166,9 +1194,12 @@ class Game {
 
                 const hScale = clamp((growth + 0.18 - b.order) * 2.2, 0.25, 1);
                 const bh = b.baseH * (0.45 + 0.72 * growth) * hScale;
+                // Traveling wind gust wave sweeping naturally across the grasslands
+                const windWave = Math.sin(this.simTime * 1.15 - b.x * 0.0045) * 10 * windAmp;
                 const sway =
+                    windWave +
                     Math.sin(this.simTime * b.speed * windAmp + b.phase + b.x * 0.008) *
-                    (8 + depthRatio * 9) * windAmp;
+                    (7 + depthRatio * 8) * windAmp;
 
                 // Soft cursor brush interaction
                 let push = 0;
@@ -1206,6 +1237,22 @@ class Game {
                     ctx.beginPath();
                     ctx.arc(tipX, tipY + 1, 1.35, 0, Math.PI * 2);
                     ctx.fill();
+                }
+
+                // Graceful feathered silver reed plumes catching moonlight above the grass
+                if (b.hasPlume && growth > 0.5) {
+                    const pScale = clamp((growth - 0.5) / 0.4, 0, 1);
+                    const pLen = 18 * pScale;
+                    const pg = ctx.createLinearGradient(tipX, tipY, tipX + sway * 0.12, tipY - pLen);
+                    pg.addColorStop(0, rgbStr([236, 240, 255], 0.7 * pScale));
+                    pg.addColorStop(1, 'transparent');
+                    ctx.strokeStyle = pg;
+                    ctx.lineWidth = 3.2;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(tipX, tipY + 4);
+                    ctx.lineTo(tipX + sway * 0.14, tipY - pLen);
+                    ctx.stroke();
                 }
 
                 // Delicate moonlit wildflower blossoms opening as the garden prospers
