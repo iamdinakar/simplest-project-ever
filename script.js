@@ -1868,6 +1868,40 @@ class Game {
         drawRose([196, 224, 255], Math.PI / petals, 0.75, 0.55);
         ctx.restore();
 
+        // Inner harmonic petal ring (delicate flower-of-life arcs hugging the orb)
+        ctx.save();
+        ctx.rotate(-this.simTime * 0.05);
+        const flowerCount = petals >= 12 ? 12 : 6;
+        const flowerDist = orbRadius + 16 + resNorm * 8;
+        const flowerR = 14 + resNorm * 8 + this.cymaticsAlpha * 6;
+        ctx.strokeStyle = rgbStr(this.accent, baseAlpha * 0.36);
+        ctx.lineWidth = 0.65;
+        for (let i = 0; i < flowerCount; i++) {
+            const a = (i / flowerCount) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * flowerDist, Math.sin(a) * flowerDist, flowerR, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // Outer torus-like orbital ellipse mesh (refined mathematical symmetry)
+        const ellipseCount = stages >= 7 ? 6 : stages >= 4 ? 4 : 3;
+        const meshRx = outerR + 34 + resNorm * 22;
+        const meshRy = meshRx * (0.34 + 0.06 * Math.sin(this.simTime * 0.5));
+        ctx.save();
+        ctx.rotate(this.simTime * 0.035);
+        ctx.strokeStyle = rgbStr([188, 176, 255], baseAlpha * 0.28);
+        ctx.lineWidth = 0.6;
+        for (let i = 0; i < ellipseCount; i++) {
+            ctx.save();
+            ctx.rotate((i / ellipseCount) * Math.PI);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, meshRx, meshRy, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+        ctx.restore();
+
         // Luminous symmetrical node dots around the outer ring
         ctx.save();
         ctx.rotate(tickRot);
